@@ -1,0 +1,38 @@
+{
+  "models": {
+    "default": "custom",
+    "providers": {
+      "custom": {
+        "protocol": "responses",
+        "base_url": "https://api.example.com/v1",
+        "model": "YOUR_MODEL_NAME",
+        "api_key_env": "APPLE_CIDER_MODEL_API_KEY"
+      }
+    }
+  },
+  "compute": {
+    "default": "lab",
+    "nodes": {
+      "lab": {
+        "host": "127.0.0.1",
+        "user": "lab",
+        "dedicated": true,
+        "authorized": true,
+        "allow_setup": true
+      }
+    }
+  },
+  "research": {
+    "read_roots": ["/path/to/authorized/material"],
+    "default_node": "lab",
+    "environment_preparation": "auto",
+    "deployment": {
+      "allowed_modes": ["container", "emulation"],
+      "research_order": "adaptive"
+    }
+  },
+  "scheduling": {
+    "max_inflight": 16,
+    "max_inflight_per_task": 4
+  }
+}

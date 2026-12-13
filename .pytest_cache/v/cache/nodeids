@@ -1,0 +1,13 @@
+[
+  "tests/test_evidence.py::test_ingest_and_exists",
+  "tests/test_evidence.py::test_manifest",
+  "tests/test_falsifier.py::test_falsifier_fail_missing_evidence",
+  "tests/test_falsifier.py::test_falsifier_pass",
+  "tests/test_falsifier.py::test_validator_structural",
+  "tests/test_kernel_smoke.py::test_kernel_dry_run",
+  "tests/test_work_order.py::test_both_pass_required_for_verify",
+  "tests/test_work_order.py::test_create_and_dispatch",
+  "tests/test_work_order.py::test_illegal_transition_raises",
+  "tests/test_work_order.py::test_only_review_roles_can_verify",
+  "tests/test_work_order.py::test_rework_increments"
+]
