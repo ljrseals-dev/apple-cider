@@ -1,0 +1,30 @@
+name: Python CI
+
+on:
+  push:
+    branches: ["main", "integration/cortex-evidence-bridge"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package and test dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Compile package
+        run: python -m compileall -q orchestration evidence review trace core executor entrypoints
+      - name: Run tests
+        run: python -m pytest -q
