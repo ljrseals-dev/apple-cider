@@ -52,3 +52,14 @@ No credentials are embedded. No telemetry is introduced. No code in
 `redesigned-fiesta` is modified; its manifest entry is registry-only. Repository
 changes remain isolated to apple-cider until a separate contract authorizes
 another repository write session.
+
+## Gate authentication limitation
+
+The current `GateAttestation` value object validates reviewer labels and
+evidence-hash syntax, but it does not authenticate the caller or cryptographically
+verify a gate signature. The `actor_role` argument is a policy-level guard, not
+an identity proof. Consequently, this implementation must not be used as a
+security boundary or to issue a production VERIFIED verdict. Before enabling
+real verdict transitions, add independently provisioned gate identities,
+signature verification, replay protection, and a trusted append-only evidence
+backend. Until then, gate execution and authenticity remain UNVERIFIED.
