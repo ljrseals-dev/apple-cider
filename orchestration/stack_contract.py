@@ -11,6 +11,7 @@ from enum import Enum
 import re
 import uuid
 from typing import Any, Mapping
+from types import MappingProxyType
 
 
 class WorkType(str, Enum):
@@ -52,6 +53,18 @@ class GateAttestation:
     evidence_hashes: tuple[str, ...]
     reason: str = ""
 
+    @property
+    def status(self) -> WorkStatus:
+        return self._status
+
+    @property
+    def artifact_hashes(self) -> tuple[str, ...]:
+        return self._artifact_hashes
+
+    @property
+    def gate_attestations(self) -> Mapping[str, GateAttestation]:
+        return MappingProxyType(self._gate_attestations)
+
     def __post_init__(self) -> None:
         if self.reviewer not in REVIEWERS:
             raise PermissionError(f"unauthorized review role: {self.reviewer}")
@@ -71,9 +84,9 @@ class StackWorkOrder:
     expected_contract: ExpectedContract
     wo_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     reviewers: tuple[str, str] = REVIEWERS
-    status: WorkStatus = WorkStatus.STAGED
-    artifact_hashes: tuple[str, ...] = ()
-    gate_attestations: dict[str, GateAttestation] = field(default_factory=dict)
+    _status: WorkStatus = field(default=WorkStatus.STAGED, init=False, repr=False)
+    _artifact_hashes: tuple[str, ...] = field(default=(), init=False, repr=False)
+    _gate_attestations: dict[str, GateAttestation] = field(default_factory=dict, init=False, repr=False)
     verdict_reason: str = ""
 
     def __post_init__(self) -> None:
@@ -112,8 +125,8 @@ class StackWorkOrder:
             raise ValueError("delivery requires one or more valid SHA-256 artifact hashes")
         if len(set(hashes)) != len(hashes):
             raise ValueError("delivery artifact hashes must be unique")
-        self.artifact_hashes = hashes
-        self.status = WorkStatus.IN_REVIEW
+        self._artifact_hashes = hashes
+        self._status = WorkStatus.IN_REVIEW
 
     def record_gate(self, attestation: GateAttestation) -> None:
         if self.status is not WorkStatus.IN_REVIEW:
@@ -122,28 +135,28 @@ class StackWorkOrder:
             raise PermissionError("reviewer is not declared on this work order")
         if attestation.reviewer in self.gate_attestations:
             raise ValueError("gate attestations are immutable and append-only")
-        self.gate_attestations[attestation.reviewer] = attestation
+        self._gate_attestations[attestation.reviewer] = attestation
 
     def finalize(self, actor_role: str) -> WorkStatus:
         if actor_role not in self.reviewers:
             raise PermissionError("only a declared review gate may finalize a work order")
         if self.status is not WorkStatus.IN_REVIEW:
             raise ValueError("only IN_REVIEW work orders can be finalized")
-        missing = [role for role in self.reviewers if role not in self.gate_attestations]
+        missing = [role for role in self.reviewers if role not in self._gate_attestations]
         if missing:
-            self.status = WorkStatus.UNVERIFIED
+            self._status = WorkStatus.UNVERIFIED
             self.verdict_reason = "missing independent gate(s): " + ", ".join(missing)
             return self.status
 
-        verdicts = [self.gate_attestations[role].verdict for role in self.reviewers]
+        verdicts = [self._gate_attestations[role].verdict for role in self.reviewers]
         if all(value is GateVerdict.PASS for value in verdicts):
-            self.status = WorkStatus.VERIFIED
+            self._status = WorkStatus.VERIFIED
             self.verdict_reason = "both independent falsification gates passed"
         elif any(value is GateVerdict.FAIL for value in verdicts):
-            self.status = WorkStatus.REJECTED
+            self._status = WorkStatus.REJECTED
             self.verdict_reason = "at least one independent falsification gate failed"
         else:
-            self.status = WorkStatus.UNVERIFIED
+            self._status = WorkStatus.UNVERIFIED
             self.verdict_reason = "one or more gates returned UNVERIFIED"
         return self.status
 
@@ -164,7 +177,7 @@ class StackWorkOrder:
                     "evidence_hashes": list(item.evidence_hashes),
                     "reason": item.reason,
                 }
-                for role, item in self.gate_attestations.items()
+                for role, item in self._gate_attestations.items()
             },
             "verdict_reason": self.verdict_reason,
         }
