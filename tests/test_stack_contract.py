@@ -89,3 +89,31 @@ def test_gate_attestations_are_immutable_and_hashes_are_validated():
         wo.record_gate(attestation)
     with pytest.raises(ValueError, match="SHA-256"):
         GateAttestation("review_attack_validator", GateVerdict.PASS, ("not-a-hash",))
+
+
+
+def test_work_order_state_is_not_a_constructor_argument():
+    with pytest.raises(TypeError):
+        StackWorkOrder(
+            type=WorkType.REVIEW,
+            scope=("apple-cider",),
+            input={},
+            expected_contract=ExpectedContract.STACK_ALIGN_REPORT,
+            status=WorkStatus.VERIFIED,
+        )
+
+
+def test_gate_attestation_view_is_read_only():
+    wo = staged()
+    wo.attach_delivery([HASH_A])
+    wo.record_gate(GateAttestation("review_falsifier", GateVerdict.PASS, (HASH_A,)))
+    with pytest.raises(TypeError):
+        wo.gate_attestations["review_attack_validator"] = GateAttestation(
+            "review_attack_validator", GateVerdict.PASS, (HASH_B,)
+        )
+
+
+def test_status_property_has_no_public_setter():
+    wo = staged()
+    with pytest.raises(AttributeError):
+        wo.status = WorkStatus.VERIFIED
