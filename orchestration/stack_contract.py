@@ -53,18 +53,6 @@ class GateAttestation:
     evidence_hashes: tuple[str, ...]
     reason: str = ""
 
-    @property
-    def status(self) -> WorkStatus:
-        return self._status
-
-    @property
-    def artifact_hashes(self) -> tuple[str, ...]:
-        return self._artifact_hashes
-
-    @property
-    def gate_attestations(self) -> Mapping[str, GateAttestation]:
-        return MappingProxyType(self._gate_attestations)
-
     def __post_init__(self) -> None:
         if self.reviewer not in REVIEWERS:
             raise PermissionError(f"unauthorized review role: {self.reviewer}")
@@ -88,6 +76,18 @@ class StackWorkOrder:
     _artifact_hashes: tuple[str, ...] = field(default=(), init=False, repr=False)
     _gate_attestations: dict[str, GateAttestation] = field(default_factory=dict, init=False, repr=False)
     verdict_reason: str = ""
+
+    @property
+    def status(self) -> WorkStatus:
+        return self._status
+
+    @property
+    def artifact_hashes(self) -> tuple[str, ...]:
+        return self._artifact_hashes
+
+    @property
+    def gate_attestations(self) -> Mapping[str, GateAttestation]:
+        return MappingProxyType(self._gate_attestations)
 
     def __post_init__(self) -> None:
         if not self.scope or any(not item.strip() for item in self.scope):
