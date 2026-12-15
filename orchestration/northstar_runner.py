@@ -13,10 +13,11 @@ import socket
 import subprocess
 import tomllib
 from pathlib import Path
+from trace.expert_trace import ExpertTrace
 from typing import Any
 
-from executor.codex_adapter import CodexAdapter
 from evidence.store import EvidenceStore
+from executor.codex_adapter import CodexAdapter
 from orchestration.conductor import Conductor
 from orchestration.execution_store import PersistentExecutionStore
 from orchestration.northstar import NorthstarPlanner, NorthstarTaskSpec
@@ -24,7 +25,6 @@ from orchestration.registry import get_specialist
 from orchestration.scope import Scope
 from orchestration.work_order import WorkOrder, WOState
 from review.falsifier import ReviewAttackValidator, ReviewFalsifier
-from trace.expert_trace import ExpertTrace
 
 
 REVIEWERS = ("review_falsifier", "review_attack_validator")
