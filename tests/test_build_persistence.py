@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from evidence.store import EvidenceStore
+import pytest
 from orchestration.conductor import Conductor
 from orchestration.persistence import WorkOrderStore
 from orchestration.scope import Scope
@@ -63,3 +64,16 @@ def test_build_plan_gates_domain_fanout_on_verified_architecture() -> None:
     assert final[0].specialist == "verification_specialist"
     assert set(final[0].depends_on) == {item.wo_id for item in domain}
     store.close()
+
+
+def test_dispatch_refuses_unverified_dependencies() -> None:
+    conductor = Conductor(EvidenceStore(), Scope())
+    architecture = conductor.plan_software_build("dependency-test", "test")[0]
+    _verify(conductor, architecture)
+    domain = conductor.plan_software_build("dependency-test", "test")
+    assert domain
+    blocked = domain[0]
+    with pytest.raises(PermissionError, match="dependencies are not verified"):
+        # A dependency must not be bypassed even if the work order ID is known.
+        blocked.state = WOState.CREATED
+        conductor.dispatch(blocked.wo_id)
