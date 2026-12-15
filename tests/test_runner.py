@@ -2,7 +2,9 @@ import json
 
 import pytest
 
-from executor.runner import load_work_order
+from executor.runner import _is_allowed, _repository_slug, load_work_order
+from orchestration.registry import get_specialist
+
 
 
 def _work_order():
@@ -55,8 +57,6 @@ def test_load_work_order_rejects_non_object_json(tmp_path):
         load_work_order(path)
 
 
-from executor.runner import _is_allowed, _repository_slug
-
 
 def test_repository_slug_normalizes_https_and_ssh_remotes():
     https = "https://github.com/ljrseals-dev/The-City-of-the-Eye.git"
@@ -72,8 +72,6 @@ def test_allowed_path_checks_directory_and_glob():
     assert _is_allowed("tests/character_rig_test.cpp", allowed)
     assert not _is_allowed("src/unrelated.cpp", allowed)
 
-
-from orchestration.registry import get_specialist
 
 
 def test_character_rigging_specialist_is_registered():
