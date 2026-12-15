@@ -24,6 +24,7 @@ dev = ["pytest>=8.0", "ruff>=0.6"]
 apple-cider = "entrypoints.cli:main"
 apple-cider-run = "entrypoints.run_model:main"
 apple-cider-agents = "entrypoints.agent_team:main"
+apple-cider-northstar = "entrypoints.northstar:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
