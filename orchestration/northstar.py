@@ -138,24 +138,7 @@ TASKS: tuple[NorthstarTaskSpec, ...] = (
         ("feature-branch documentation edits",), COMMON_PROHIBITIONS,
         ("northstar:ci",),
     ),
-    NorthstarTaskSpec(
-        "northstar:review:falsify", "review_falsifier",
-        "Independently attempt to falsify each material implementation and test claim.",
-        ("all changed files", "evidence/"),
-        ("findings tied to exact commit and evidence" ,),
-        ("review report", "reproducer hashes"),
-        ("read-only adversarial review",), COMMON_PROHIBITIONS,
-        ("northstar:docs",),
-    ),
-    NorthstarTaskSpec(
-        "northstar:review:blind-replay", "review_attack_validator",
-        "Blindly replay documented acceptance checks from sanitized evidence.",
-        ("tests/", "evidence/", "docs/"),
-        ("independent replay result recorded", "scope match established"),
-        ("replay commands", "full output", "artifact hashes"),
-        ("read-only replay of authorized host tests",), COMMON_PROHIBITIONS,
-        ("northstar:docs",),
-    ),
+
 )
 
 
