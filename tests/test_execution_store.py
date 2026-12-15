@@ -1,4 +1,3 @@
-import json
 import pytest
 
 from orchestration.execution_store import PersistentExecutionStore
@@ -53,7 +52,7 @@ def test_only_two_independent_passes_verify():
     store.claim_next("worker")
     store.record_delivery("wo-1", "worker", b'{}', accepted=True)
     with pytest.raises(ValueError):
-        store.record_review("wo-1", "review_falsifier", "PASS", b'{}') if False else store.record_review("wo-1", "unknown", "PASS", b'{}')
+        store.record_review("wo-1", "unknown", "PASS", b'{}')
     store.record_review("wo-1", "review_falsifier", "PASS", b'{}')
     assert store.get_task("wo-1")["state"] == "accepted"
     store.record_review("wo-1", "review_attack_validator", "PASS", b'{}')
@@ -66,4 +65,6 @@ def test_failed_review_requires_rework_or_blocks_at_limit():
     store.claim_next("worker")
     store.record_delivery("wo-1", "worker", b'{}', accepted=True)
     result = store.record_review("wo-1", "review_falsifier", "FAIL", b'{"verdict":"FAIL"}')
+    assert result["state"] == "accepted"
+    result = store.record_review("wo-1", "review_attack_validator", "PASS", b'{"verdict":"PASS"}')
     assert result["state"] == "blocked"
