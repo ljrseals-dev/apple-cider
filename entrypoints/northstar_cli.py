@@ -39,10 +39,11 @@ def main() -> None:
         missing = [name for name in ("APPLE_CIDER_BASE_URL", "APPLE_CIDER_MODEL", "APPLE_CIDER_MODEL_API_KEY") if not os.environ.get(name)]
         if missing:
             parser.error("--execute requires provider settings in environment: " + ", ".join(missing))
-        required_roles = {spec.specialist for spec in TASKS} | {"review_falsifier", "review_attack_validator"}
-        absent = sorted(required_roles - set(args.allow_specialist))
-        if absent:
-            parser.error("--execute requires explicit --allow-specialist for every engineering and review role; missing: " + ", ".join(absent))
+        required_reviews = {"review_falsifier", "review_attack_validator"}
+        absent = sorted(required_reviews - set(args.allow_specialist))
+        engineering_roles = {spec.specialist for spec in TASKS}
+        if absent or not (engineering_roles & set(args.allow_specialist)):
+            parser.error("--execute requires both independent reviewers and at least one explicitly authorized engineering specialist")
     elif args.allow_specialist:
         parser.error("--allow-specialist is only meaningful with --execute")
 
