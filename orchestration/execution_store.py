@@ -35,6 +35,10 @@ class PersistentExecutionStore:
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA synchronous=FULL")
         self.conn.executescript("""
+        CREATE TABLE IF NOT EXISTS execution_context (
+            context_key TEXT PRIMARY KEY,
+            context_value TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS tasks (
             wo_id TEXT PRIMARY KEY,
             stage TEXT NOT NULL UNIQUE,
@@ -96,6 +100,23 @@ class PersistentExecutionStore:
         CREATE TRIGGER IF NOT EXISTS reviews_no_delete BEFORE DELETE ON reviews
           BEGIN SELECT RAISE(ABORT, 'reviews are append-only'); END;
         """)
+
+    def get_context(self) -> dict[str, str]:
+        rows = self.conn.execute("SELECT context_key,context_value FROM execution_context").fetchall()
+        return {row[0]: row[1] for row in rows}
+
+    def set_context_once(self, values: dict[str, str]) -> None:
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            existing = self.get_context()
+            if existing and existing != values:
+                raise ValueError("execution context is already pinned and cannot be changed")
+            for key, value in values.items():
+                self.conn.execute("INSERT OR IGNORE INTO execution_context VALUES (?,?)", (key, value))
+            self.conn.execute("COMMIT")
+        except Exception:
+            self.conn.execute("ROLLBACK")
+            raise
 
     def close(self) -> None:
         self.conn.close()
