@@ -34,6 +34,12 @@ class NorthstarExecutionEngine:
     def __init__(self, *, workspace: str, state_db: str,
                  adapter: CodexAdapter, scope: Scope,
                  max_attempts: int = 3, lease_seconds: int = 1800, require_git: bool = True) -> None:
+        if state_db == ":memory:":
+            raise ValueError("Northstar autonomous execution requires a durable on-disk state database")
+        if max_attempts < 1 or max_attempts > 10:
+            raise ValueError("max_attempts must be between 1 and 10")
+        if lease_seconds < 10 or lease_seconds > 86400:
+            raise ValueError("lease_seconds must be between 10 and 86400")
         self.workspace = str(Path(workspace).resolve(strict=True))
         if not Path(self.workspace).is_dir():
             raise ValueError("workspace must be an existing directory")
