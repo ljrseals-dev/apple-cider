@@ -125,7 +125,7 @@ class PersistentExecutionStore:
             self.conn.execute("ROLLBACK")
             raise
 
-    def claim_next(self, worker: str, *, lease_seconds: int = 900) -> dict[str, Any] | None:
+    def claim_next(self, worker: str, *, lease_seconds: int = 900, allowed_specialists: set[str] | None = None) -> dict[str, Any] | None:
         if not worker or lease_seconds < 10 or lease_seconds > 86400:
             raise ValueError("invalid worker or lease duration")
         self.recover_expired()
@@ -135,6 +135,8 @@ class PersistentExecutionStore:
             rows = self.conn.execute("SELECT * FROM tasks WHERE state IN ('created','rework_required') AND attempts < max_attempts ORDER BY created_at,stage").fetchall()
             chosen = None
             for row in rows:
+                if allowed_specialists is not None and row["specialist"] not in allowed_specialists:
+                    continue
                 deps = json.loads(row["depends_json"])
                 if not deps:
                     chosen = row
