@@ -38,7 +38,10 @@ result = runner.run_team(
 Research and Builder start concurrently. Builder uses Coding-agent's isolated
 Git worktree by default; it does not commit or alter the original checkout.
 Critic starts only after Builder succeeds and reviews that exact worktree.
-Research and Critic use Coding-agent's read-only modes. The returned objects
+Critic's `write_file` tool is disabled by its mode, but `run_command` remains
+available for test execution; the upstream command policy is a denylist, not
+an OS-level read-only sandbox. Treat its review as advisory. Research is
+read-only. The returned objects
 include bounded stdout/stderr, exit status, worktree and branch when available.
 
 ## Safety and limitations
@@ -49,9 +52,10 @@ include bounded stdout/stderr, exit status, worktree and branch when available.
   implementation and requires the workspace to be a Git repository.
 - Coding-agent's command policy is not an OS sandbox. Use a disposable
   container/VM for untrusted work.
-- The adapter does not pass credentials as command-line arguments. Provider
-  configuration is inherited from the runner process environment; keep secrets
-  scoped to that process and use local inference where possible.
+- The adapter passes a minimal environment allow-list to Coding-agent. Provider
+  API keys and `CMA_LOCAL_KEY` are excluded because Coding-agent shell commands
+  inherit the runner environment. This bridge currently supports local inference
+  without an authenticated local gateway; cloud credentials are not forwarded.
 - No provider request is made in dry-run mode. A live run requires a built
   `cma` executable and a reachable local model server (or explicitly configured
   local model server).
