@@ -40,7 +40,7 @@ _ROLE_MODES = {
     "mentor": "training",
     "training": "training",
 }
-_ATTEMPT = re.compile(r"isolated attempt: worktree=(.+?) branch=(\\S+)")
+_ATTEMPT = re.compile(r"isolated attempt: worktree=(.+?) branch=(\S+)")
 # Do not pass API keys or the caller's full environment to cma. Coding-agent's
 # run_command tool inherits the cma process environment, so provider secrets
 # would otherwise become readable by model-issued shell commands.
@@ -159,13 +159,13 @@ class CodingAgentAdapter:
             research_future = pool.submit(
                 self.dispatch_agent, "research",
                 "Research this goal without modifying files. Gather repository facts "
-                "and report uncertainties.\\nGoal: " + goal,
+                "and report uncertainties.\nGoal: " + goal,
                 root, dry_run=dry_run,
             )
             builder_future = pool.submit(
                 self.dispatch_agent, "builder",
                 "Implement this goal. Read before modifying, make a small verified change, "
-                "run relevant tests, and do not commit.\\nGoal: " + goal,
+                "run relevant tests, and do not commit.\nGoal: " + goal,
                 root, dry_run=dry_run,
             )
             research = research_future.result()
