@@ -17,6 +17,7 @@ def test_codex_adapter_uses_workspace_sandbox_and_responses_provider(monkeypatch
     result = adapter.dispatch_specialist("northstar_repository_architect", {"wo_id": "wo-1"}, str(tmp_path), dry_run=False)
     assert result["accepted"] is True
     cmd = captured["cmd"]
+    assert "--ignore-user-config" in cmd
     assert "--sandbox" in cmd and cmd[cmd.index("--sandbox") + 1] == "workspace-write"
     assert "--ask-for-approval" in cmd and cmd[cmd.index("--ask-for-approval") + 1] == "never"
     assert "--cd" in cmd and cmd[cmd.index("--cd") + 1] == str(tmp_path)
