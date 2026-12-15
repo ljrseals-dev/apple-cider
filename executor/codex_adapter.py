@@ -1,7 +1,8 @@
 """Bounded Codex CLI transport for Apple Cider specialist work orders.
 
 The adapter transports typed prompts; it does not decide whether a delivery is
-verified. Build runners select a sandbox and validate the specialist envelope.
+accepted or verified. Project scope and repository identity are checked by the
+runner before this adapter is called.
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 
 @dataclass
@@ -18,11 +20,15 @@ class ResponsesProvider:
     protocol: str = "responses"
     base_url: str = ""
     model: str = ""
-    api_key_env: str = "APPLE_CIDER_MODEL_API_KEY"
+    api_key_env: str | None = "APPLE_CIDER_MODEL_API_KEY"
 
     def __post_init__(self) -> None:
         if self.protocol != "responses":
             raise ValueError("protocol must be 'responses'")
+        if self.base_url:
+            parsed = urlparse(self.base_url)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                raise ValueError("base_url must be an absolute HTTP(S) URL")
 
 
 class CodexAdapter:
@@ -30,19 +36,52 @@ class CodexAdapter:
         self.provider = provider
         self.codex_binary = codex_binary
 
-    def build_config_toml(self, path: str) -> None:
-        content = f"""
-[model_providers.apple_cider]
-name = "apple-cider Responses provider"
-base_url = "{self.provider.base_url}"
-env_key = "{self.provider.api_key_env}"
-wire_api = "responses"
+    @staticmethod
+    def _toml_string(value: str) -> str:
+        # JSON string escaping is compatible with TOML basic strings.
+        return json.dumps(value)
 
-model = "{self.provider.model}"
-model_provider = "apple_cider"
-"""
+    def build_config_toml(self, path: str) -> None:
+        """Write an explicit Codex provider config for managed deployments."""
+        content = (
+            "model = " + self._toml_string(self.provider.model) + "\n"
+            "model_provider = \"apple_cider\"\n\n"
+            "[model_providers.apple_cider]\n"
+            "name = \"Apple Cider Responses provider\"\n"
+            "base_url = " + self._toml_string(self.provider.base_url) + "\n"
+            "wire_api = \"responses\"\n"
+        )
+        if self.provider.api_key_env:
+            content += "env_key = " + self._toml_string(self.provider.api_key_env) + "\n"
         with open(path, "w", encoding="utf-8") as handle:
-            handle.write(content.strip() + "\n")
+            handle.write(content)
+
+    def _provider_config(self) -> list[str]:
+        if not self.provider.base_url or not self.provider.model:
+            raise ValueError(
+                "execution requires APPLE_CIDER_BASE_URL and APPLE_CIDER_MODEL "
+                "or explicit provider configuration"
+            )
+        config = [
+            "model_provider=apple_cider",
+            "model_providers.apple_cider.name="
+            + self._toml_string("Apple Cider Responses provider"),
+            "model_providers.apple_cider.base_url="
+            + self._toml_string(self.provider.base_url),
+            "model_providers.apple_cider.wire_api="
+            + self._toml_string("responses"),
+        ]
+        if self.provider.api_key_env:
+            if not os.environ.get(self.provider.api_key_env):
+                raise EnvironmentError(
+                    f"required provider credential environment variable is unset: "
+                    f"{self.provider.api_key_env}"
+                )
+            config.append(
+                "model_providers.apple_cider.env_key="
+                + self._toml_string(self.provider.api_key_env)
+            )
+        return config
 
     @staticmethod
     def _extract_agent_message(stdout: str) -> str:
@@ -61,7 +100,6 @@ model_provider = "apple_cider"
                 messages.append(item["text"])
         if messages:
             return messages[-1]
-        # Test doubles and compatible runners may return a single JSON object.
         try:
             value = json.loads(stdout)
         except json.JSONDecodeError as exc:
@@ -81,16 +119,8 @@ model_provider = "apple_cider"
     ) -> dict[str, Any]:
         if sandbox_mode not in {"read-only", "workspace-write"}:
             raise ValueError("unsupported Codex sandbox mode")
-        prompt = work_order.get("prompt")
-        if not isinstance(prompt, str) or not prompt.strip():
-            prompt = (
-                "Execute the bounded specialist work order below. Return a single "
-                "JSON object as your final answer.\n"
-                + json.dumps(
-                    {"specialist": specialist, "work_order": work_order},
-                    sort_keys=True,
-                )
-            )
+        if timeout_seconds < 1:
+            raise ValueError("timeout_seconds must be positive")
         if dry_run:
             return {
                 "specialist": specialist,
@@ -98,14 +128,27 @@ model_provider = "apple_cider"
                 "accepted": False,
                 "evidence_refs": [],
                 "reproducer": None,
-                "note": "dry_run — no external session executed",
+                "transport": "codex-cli",
+                "state": "NOT_EXECUTED",
+                "note": "dry-run: no external Codex process was started",
             }
 
         binary = shutil.which(self.codex_binary)
         if binary is None:
             raise FileNotFoundError(f"Codex CLI not found: {self.codex_binary}")
-        env = os.environ.copy()
-        env["APPLE_CIDER_TRANSPORT"] = "app-server"
+        task_text = work_order.get("prompt")
+        if not isinstance(task_text, str) or not task_text.strip():
+            task_text = "Execute the bounded specialist work order."
+        prompt = (
+            task_text
+            + "\n\nWork-order contract (authoritative):\n"
+            + json.dumps(
+                {"specialist": specialist, "work_order": work_order},
+                sort_keys=True,
+            )
+            + "\nReturn one JSON object as your final answer. Do not merge, push, "
+            "or modify main."
+        )
         command = [
             binary,
             "exec",
@@ -116,8 +159,11 @@ model_provider = "apple_cider"
             sandbox_mode,
             "--ask-for-approval",
             "never",
-            prompt,
         ]
+        for setting in self._provider_config():
+            command.extend(["--config", setting])
+        command.extend(["--model", self.provider.model, prompt])
+        env = os.environ.copy()
         try:
             proc = subprocess.run(
                 command,
