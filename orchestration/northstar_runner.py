@@ -11,6 +11,8 @@ import json
 import os
 import socket
 import subprocess
+import threading
+import time
 import tomllib
 from pathlib import Path
 from trace.expert_trace import ExpertTrace
@@ -206,7 +208,7 @@ class NorthstarExecutionEngine:
                 "and limitations. Return JSON with accepted=true only when the work is complete."
             ),
         }
-        delivery = self._dispatch(spec.specialist, envelope)
+        delivery = self._dispatch(spec.specialist, envelope, lease_task=task, worker=worker)
         accepted = delivery.get("accepted") is True and not delivery.get("error")
         delivery_bytes = self._json_bytes(delivery)
         ev = self.store.record_delivery(
@@ -340,12 +342,53 @@ class NorthstarExecutionEngine:
                             "state": self.store.get_task(task["wo_id"])["state"], "reviews": reviews})
         return resumed
 
-    def _dispatch(self, specialist: str, envelope: dict[str, Any]) -> dict[str, Any]:
+    def _dispatch(self, specialist: str, envelope: dict[str, Any], *,
+                  lease_task: dict[str, Any] | None = None,
+                  worker: str | None = None) -> dict[str, Any]:
         self._assert_project_mcp_disabled()
         self.scope.assert_specialist_allowed(specialist)
-        result = self.adapter.dispatch_specialist(
-            specialist, envelope, workspace=self.workspace, dry_run=False
-        )
+        stop_heartbeat = threading.Event()
+        lease_lost = threading.Event()
+        heartbeat_thread = None
+
+        if lease_task is not None:
+            if not worker:
+                raise ValueError("worker identity is required when dispatching a leased task")
+            state_path = self.store.path
+
+            def maintain_lease() -> None:
+                heartbeat_store = PersistentExecutionStore(state_path)
+                try:
+                    interval = max(1.0, self.lease_seconds / 3)
+                    while not stop_heartbeat.wait(interval):
+                        if not heartbeat_store.renew_lease(
+                            lease_task["wo_id"], worker, lease_seconds=self.lease_seconds
+                        ):
+                            lease_lost.set()
+                            return
+                except Exception:
+                    lease_lost.set()
+                finally:
+                    heartbeat_store.close()
+
+            heartbeat_thread = threading.Thread(
+                target=maintain_lease, name="northstar-lease-heartbeat", daemon=True
+            )
+            heartbeat_thread.start()
+
+        try:
+            result = self.adapter.dispatch_specialist(
+                specialist, envelope, workspace=self.workspace, dry_run=False
+            )
+        finally:
+            stop_heartbeat.set()
+            if heartbeat_thread is not None:
+                heartbeat_thread.join(timeout=max(2.0, self.lease_seconds / 3 + 1))
+
+        if heartbeat_thread is not None and heartbeat_thread.is_alive():
+            lease_lost.set()
+        if lease_lost.is_set():
+            return {"error": "task lease was lost or could not be renewed; delivery rejected"}
         if self.require_git:
             self._validate_git_workspace()
         if not isinstance(result, dict):
