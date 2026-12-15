@@ -70,6 +70,33 @@ runs afterward against that exact worktree and cannot write. The bridge does not
 the Builder's patch, commit, or mark Apple Cider work orders VERIFIED. See
 [`docs/CODING_AGENT_BRIDGE.md`](docs/CODING_AGENT_BRIDGE.md) for configuration and limits.
 
+## NORTHSTAR host build runner
+
+Apple Cider includes a guarded `apple-cider-northstar` entry point for the
+separate `ljrseals-dev/Northstar` repository. It preflights the exact Git
+remote, requires a clean checkout, records the starting branch and HEAD, and
+uses the existing Research / Builder / Critic team. Builder runs in an isolated
+Coding-agent worktree; the patch is never automatically applied, committed,
+or merged.
+
+```bash
+# Dry-run only; no model process is launched.
+apple-cider-northstar --workspace ../Northstar
+
+# Explicit execution with a locally running inference server.
+CMA_LOCAL_BASE=http://127.0.0.1:8080 \
+CMA_LOCAL_MODEL=qwen2.5-coder \
+apple-cider-northstar --workspace ../Northstar --execute
+```
+
+The default task runs only the NORTHSTAR host build commands `make clean`,
+`make all`, and `make test`. Its task prompt instructs agents to avoid firmware,
+ESP, disk, boot configuration, upstream PureDarwin/xnu-loader, and unsupported
+target claims; these instructions are not OS-enforced. Live Coding-agent execution
+still requires a disposable container/VM: the runner's command policy is not an
+OS sandbox. Captured role-result envelopes receive SHA-256 hashes. See
+`docs/NORTHSTAR_BUILD_RUNNER.md`.
+
 ## Layout
 
 ```
