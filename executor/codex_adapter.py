@@ -44,15 +44,15 @@ class CodexAdapter:
     def build_config_toml(self, path: str) -> None:
         """Write an explicit Codex provider config for managed deployments."""
         content = (
-            "model = " + self._toml_string(self.provider.model) + "\\n"
-            "model_provider = \"apple_cider\"\\n\\n"
-            "[model_providers.apple_cider]\\n"
-            "name = \"Apple Cider Responses provider\"\\n"
-            "base_url = " + self._toml_string(self.provider.base_url) + "\\n"
-            "wire_api = \"responses\"\\n"
+            "model = " + self._toml_string(self.provider.model) + "\n"
+            "model_provider = \"apple_cider\"\n\n"
+            "[model_providers.apple_cider]\n"
+            "name = \"Apple Cider Responses provider\"\n"
+            "base_url = " + self._toml_string(self.provider.base_url) + "\n"
+            "wire_api = \"responses\"\n"
         )
         if self.provider.api_key_env:
-            content += "env_key = " + self._toml_string(self.provider.api_key_env) + "\\n"
+            content += "env_key = " + self._toml_string(self.provider.api_key_env) + "\n"
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(content)
 
@@ -141,12 +141,12 @@ class CodexAdapter:
             task_text = "Execute the bounded specialist work order."
         prompt = (
             task_text
-            + "\\n\\nWork-order contract (authoritative):\\n"
+            + "\n\nWork-order contract (authoritative):\n"
             + json.dumps(
                 {"specialist": specialist, "work_order": work_order},
                 sort_keys=True,
             )
-            + "\\nReturn one JSON object as your final answer. Do not merge, push, "
+            + "\nReturn one JSON object as your final answer. Do not merge, push, "
             "or modify main."
         )
         command = [
