@@ -35,10 +35,14 @@ The command never applies the patch, commits, merges, or deploys. Review the
 reported isolated branch and diff separately before any integration.
 
 The default goal is deliberately host-only: `make clean`, `make all`,
-`make test`. It forbids package installation, dependency fetching, network
-access, upstream changes, firmware/ESP/disk operations, boot configuration
-changes, and unsupported PureDarwin/EFI claims. A missing compiler or other
-prerequisite is reported as a blocker rather than silently installed.
+`make test`. The task prompt explicitly instructs agents not to install packages,
+fetch dependencies, access the network, modify upstream sources, touch firmware,
+ESP or disks, change boot configuration, or make unsupported PureDarwin/EFI claims.
+These are agent instructions, not OS-enforced restrictions; use a disposable
+container/VM with network and device access disabled. A missing compiler or other
+prerequisite is reported as a blocker rather than silently installed. The result
+includes SHA-256 hashes of captured role-result envelopes; output caps mean those
+hashes do not cover uncaptured process output.
 
 ## Important boundary
 
