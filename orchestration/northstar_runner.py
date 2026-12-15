@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import tomllib
 import uuid
 from pathlib import Path
 from typing import Any
@@ -31,12 +32,26 @@ class NorthstarExecutionEngine:
         if not Path(self.workspace).is_dir():
             raise ValueError("workspace must be an existing directory")
         scope.assert_read_root_allowed(self.workspace)
+        self._assert_project_mcp_disabled()
         self.scope = scope
         self.adapter = adapter
         self.max_attempts = max_attempts
         self.lease_seconds = lease_seconds
         self.store = PersistentExecutionStore(state_db)
         self.specs = {spec.stage: spec for spec in TASKS}
+
+    def _assert_project_mcp_disabled(self) -> None:
+        config = Path(self.workspace) / ".codex" / "config.toml"
+        if not config.exists():
+            return
+        try:
+            parsed = tomllib.loads(config.read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            raise PermissionError("cannot validate project Codex configuration; refusing execution") from exc
+        if parsed.get("mcp_servers"):
+            raise PermissionError(
+                "project-defined Codex MCP servers are not permitted in autonomous workspace execution"
+            )
 
     def close(self) -> None:
         self.store.close()
