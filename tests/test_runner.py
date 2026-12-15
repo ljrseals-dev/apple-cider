@@ -8,7 +8,7 @@ from executor.runner import load_work_order
 def _work_order():
     return {
         "wo_id": "wo-city-rig-001",
-        "specialist": "character_rigging",
+        "specialist": "character_rigging_specialist",
         "repository": "https://github.com/ljrseals-dev/The-City-of-the-Eye",
         "branch": "apple-cider/city-of-the-eye-autonomous-build",
         "prompt": "Implement the bounded character rigging task.",
@@ -24,7 +24,7 @@ def test_load_work_order_accepts_complete_contract(tmp_path):
     result = load_work_order(path)
 
     assert result["wo_id"] == "wo-city-rig-001"
-    assert result["specialist"] == "character_rigging"
+    assert result["specialist"] == "character_rigging_specialist"
 
 
 def test_load_work_order_rejects_missing_contract_fields(tmp_path):
@@ -89,5 +89,5 @@ def test_load_work_order_rejects_parent_traversal_scope(tmp_path):
     path = tmp_path / "work-order.json"
     path.write_text(json.dumps(value), encoding="utf-8")
 
-    with pytest.raises(ValueError, match="repository-relative"):
+    with pytest.raises(ValueError, match="inside the repository"):
         load_work_order(path)
