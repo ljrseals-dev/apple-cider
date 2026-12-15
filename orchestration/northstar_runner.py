@@ -26,7 +26,6 @@ from orchestration.scope import Scope
 from orchestration.work_order import WorkOrder, WOState
 from review.falsifier import ReviewAttackValidator, ReviewFalsifier
 
-
 REVIEWERS = ("review_falsifier", "review_attack_validator")
 
 
