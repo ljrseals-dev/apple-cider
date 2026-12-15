@@ -26,7 +26,6 @@ from executor.coding_agent_adapter import CodingAgentAdapter, CodingAgentConfig
 
 runner = CodingAgentAdapter(CodingAgentConfig(
     binary="cma",
-    backend="local",
     model="qwen2.5-coder",
     local_url="http://127.0.0.1:8080",
 ))
@@ -55,6 +54,6 @@ include bounded stdout/stderr, exit status, worktree and branch when available.
   scoped to that process and use local inference where possible.
 - No provider request is made in dry-run mode. A live run requires a built
   `cma` executable and a reachable local model server (or explicitly configured
-  provider).
+  local model server).
 - The bridge does not mark work orders VERIFIED. Apple Cider's independent
   review/falsification gates remain authoritative.
