@@ -48,7 +48,7 @@ The key is read from the environment and is never written to the database or pro
 
 ## Codex execution boundary
 
-The adapter uses `codex exec` with `--cd`, `--sandbox workspace-write`, `--ask-for-approval never`, an explicit model, and a named Responses API provider. This is unattended local execution; only use it inside a disposable/isolated checkout. Review the target repository's Codex project configuration and MCP server declarations before trusting the workspace: project-defined MCP servers can have capabilities outside the shell sandbox. The runner does not automatically certify those project integrations as safe.
+The adapter uses `codex exec` with `--cd`, `--ignore-user-config`, `--sandbox workspace-write`, `--ask-for-approval never`, an explicit model, and a named Responses API provider. The runner rejects a project `.codex/config.toml` that declares MCP servers. The Codex CLI options and sandbox behavior follow the published command reference. <https://learn.chatgpt.com/docs/cli/reference> This is unattended local execution; only use it inside a disposable/isolated checkout. Review the target repository's Codex project configuration and MCP server declarations before trusting the workspace: project-defined MCP servers can have capabilities outside the shell sandbox. The runner does not automatically certify those project integrations as safe.
 
 The provider must implement the OpenAI Responses API. The configured base URL is the API root (not a `/responses` URL). Codex appends the Responses route.
 
