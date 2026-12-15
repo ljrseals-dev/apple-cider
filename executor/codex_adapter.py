@@ -121,16 +121,19 @@ class CodexAdapter:
         binary = shutil.which(self.codex_binary)
         if binary is None:
             raise FileNotFoundError(f"Codex CLI not found: {self.codex_binary}")
-        prompt = work_order.get("prompt")
-        if not isinstance(prompt, str) or not prompt.strip():
-            prompt = (
-                "Execute this bounded specialist work order. Return a single JSON "
-                "object as your final answer. Do not merge, push, or modify main.\n"
-                + json.dumps(
-                    {"specialist": specialist, "work_order": work_order},
-                    sort_keys=True,
-                )
+        task_text = work_order.get("prompt")
+        if not isinstance(task_text, str) or not task_text.strip():
+            task_text = "Execute the bounded specialist work order."
+        prompt = (
+            task_text
+            + "\\n\\nWork-order contract (authoritative):\\n"
+            + json.dumps(
+                {"specialist": specialist, "work_order": work_order},
+                sort_keys=True,
             )
+            + "\\nReturn one JSON object as your final answer. Do not merge, push, "
+            "or modify main."
+        )
         command = [
             binary,
             "exec",
