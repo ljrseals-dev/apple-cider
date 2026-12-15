@@ -68,8 +68,6 @@ class WorkOrder:
         )
 
     def to_dict(self) -> dict:
-
-    def to_dict(self) -> dict:
         """Return a JSON-compatible snapshot suitable for durable storage."""
         return {
             "wo_id": self.wo_id,
