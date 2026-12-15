@@ -106,8 +106,9 @@ def verify_workspace(workspace: str | Path, work_order: dict[str, Any]) -> dict[
 def _changed_paths(workspace: Path, base_head: str) -> list[str]:
     committed = _git(workspace, "diff", "--name-only", f"{base_head}..HEAD").splitlines()
     unstaged = _git(workspace, "diff", "--name-only").splitlines()
+    staged = _git(workspace, "diff", "--cached", "--name-only").splitlines()
     untracked = _git(workspace, "ls-files", "--others", "--exclude-standard").splitlines()
-    return sorted(set(committed + unstaged + untracked))
+    return sorted(set(committed + unstaged + staged + untracked))
 
 
 def _is_allowed(path: str, allowed_paths: list[str]) -> bool:
