@@ -42,7 +42,7 @@ TASKS: tuple[NorthstarTaskSpec, ...] = (
     NorthstarTaskSpec(
         "northstar:c-core", "northstar_c_systems",
         "Implement bounded C-core improvements without replacing validated components.",
-        ("src/", "include/"),
+        ("src/", "include/", "tests/"),
         ("Strict compiler checks pass", "boundary and corruption tests pass"),
         ("patch", "compiler output", "test output"),
         ("feature-branch source edits", "host tests"), COMMON_PROHIBITIONS,
