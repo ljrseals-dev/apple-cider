@@ -8,12 +8,13 @@ import os
 import uuid
 from pathlib import Path
 
-from orchestration.scope import Scope
+from trace.expert_trace import ExpertTrace
+
+from evidence.store import EvidenceStore
+from executor.codex_adapter import CodexAdapter, ResponsesProvider
 from orchestration.kernel import AppleCiderKernel
 from orchestration.registry import SPECIALISTS
-from evidence.store import EvidenceStore
-from trace.expert_trace import ExpertTrace
-from executor.codex_adapter import CodexAdapter, ResponsesProvider
+from orchestration.scope import Scope
 
 
 def main() -> None:
