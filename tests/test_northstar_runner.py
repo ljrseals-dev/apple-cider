@@ -1,8 +1,8 @@
-import pytest
 import subprocess
 
-from evidence.store import EvidenceStore
+import pytest
 
+from evidence.store import EvidenceStore
 from orchestration.northstar_runner import NorthstarExecutionEngine
 from orchestration.scope import Scope
 
