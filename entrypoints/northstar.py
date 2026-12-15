@@ -6,6 +6,7 @@ applies the worktree patch, commits, merges, or touches firmware/boot media.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -65,6 +66,7 @@ def preflight_northstar_workspace(workspace: str) -> dict[str, str]:
         "http://" + EXPECTED_REMOTE,
         "git@" + EXPECTED_REMOTE.replace("/", ":"),
         "ssh://" + EXPECTED_REMOTE,
+        "ssh://git@" + EXPECTED_REMOTE,
     }:
         raise ValueError(f"origin is not {EXPECTED_REMOTE}: {remote}")
     status = _git(root, "status", "--porcelain", "--untracked-files=all")
@@ -110,11 +112,22 @@ def run_northstar(
         preflight["workspace"],
         dry_run=not execute,
     )
+    # Hash the exact bounded result envelopes returned by CodingAgentAdapter.
+    # The adapter caps captured stdout/stderr; this is not a hash of uncaptured
+    # process output or a claim that the build itself passed.
+    evidence_hashes = {
+        role: hashlib.sha256(
+            json.dumps(team.get(role, {}), sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        for role in ("research", "builder", "critic")
+    }
     return {
         "project": "NORTHSTAR",
         "execution": "executed" if execute else "dry_run",
         "preflight": preflight,
         "team": team,
+        "evidence_sha256": evidence_hashes,
+        "evidence_hash_scope": "SHA-256 of each captured role-result envelope; stdout/stderr remain subject to CodingAgentAdapter output caps",
         "patch_applied": False,
         "commit_created": False,
         "merge_performed": False,
