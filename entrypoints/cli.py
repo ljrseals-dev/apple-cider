@@ -7,7 +7,6 @@ import json
 import os
 import uuid
 from pathlib import Path
-
 from trace.expert_trace import ExpertTrace
 
 from evidence.store import EvidenceStore
