@@ -124,6 +124,58 @@ SPECIALISTS: dict[str, SpecialistSpec] = {
         research_stage="report:compliance",
         capabilities=("compliance_check",),
     ),
+
+    # Bounded software-build specialists used by repository build plans.
+    "architecture_integrator": SpecialistSpec(
+        name="architecture_integrator", specialist_class="build",
+        research_stage="build:architecture",
+        capabilities=("module_inventory", "interface_mapping", "dependency_graph"),
+    ),
+    "classical_neural_specialist": SpecialistSpec(
+        name="classical_neural_specialist", specialist_class="build",
+        research_stage="build:classical_neural",
+        capabilities=("mlp_review", "hopfield_review", "numerical_validation", "persistence_review"),
+    ),
+    "associative_memory_specialist": SpecialistSpec(
+        name="associative_memory_specialist", specialist_class="build",
+        research_stage="build:associative_memory",
+        capabilities=("memory_integrity", "retrieval_review", "provenance_review"),
+    ),
+    "expert_systems_specialist": SpecialistSpec(
+        name="expert_systems_specialist", specialist_class="build",
+        research_stage="build:expert_systems",
+        capabilities=("rule_engine_review", "conflict_detection", "explanation_review"),
+    ),
+    "language_model_specialist": SpecialistSpec(
+        name="language_model_specialist", specialist_class="build",
+        research_stage="build:language",
+        capabilities=("ngram_review", "corpus_review", "generation_evaluation"),
+    ),
+    "archive_retrieval_specialist": SpecialistSpec(
+        name="archive_retrieval_specialist", specialist_class="build",
+        research_stage="build:archive_retrieval",
+        capabilities=("bm25_review", "document_integrity", "citation_provenance"),
+    ),
+    "sensory_systems_specialist": SpecialistSpec(
+        name="sensory_systems_specialist", specialist_class="build",
+        research_stage="build:sensory",
+        capabilities=("eyes_interface_review", "ears_interface_review", "offline_audio_review"),
+    ),
+    "multimodal_representation_specialist": SpecialistSpec(
+        name="multimodal_representation_specialist", specialist_class="build",
+        research_stage="build:multimodal",
+        capabilities=("byte_representation_experiments", "midi_roundtrip", "heldout_evaluation"),
+    ),
+    "security_privacy_specialist": SpecialistSpec(
+        name="security_privacy_specialist", specialist_class="build",
+        research_stage="build:security_privacy",
+        capabilities=("dependency_provenance", "serialization_audit", "offline_boundary_review"),
+    ),
+    "verification_specialist": SpecialistSpec(
+        name="verification_specialist", specialist_class="build",
+        research_stage="build:verification",
+        capabilities=("test_design", "regression_validation", "reproducibility_review"),
+    ),
 }
 
 
