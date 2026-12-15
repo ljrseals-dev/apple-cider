@@ -1,0 +1,190 @@
+"""Persistent NORTHSTAR execution loop.
+
+Execution is deliberately explicit: callers must provide an allow-listed Scope,
+a configured CodexAdapter, a durable database path, and an existing target checkout.
+No firmware, disk, ESP, or boot-variable writes are part of this runner.
+"""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import uuid
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from executor.codex_adapter import CodexAdapter
+from orchestration.execution_store import PersistentExecutionStore
+from orchestration.northstar import TASKS, NorthstarTaskSpec
+from orchestration.registry import get_specialist
+from orchestration.scope import Scope
+
+
+REVIEWERS = ("review_falsifier", "review_attack_validator")
+
+
+class NorthstarExecutionEngine:
+    def __init__(self, *, workspace: str, state_db: str,
+                 adapter: CodexAdapter, scope: Scope,
+                 max_attempts: int = 3, lease_seconds: int = 1800) -> None:
+        self.workspace = str(Path(workspace).resolve(strict=True))
+        if not Path(self.workspace).is_dir():
+            raise ValueError("workspace must be an existing directory")
+        scope.assert_read_root_allowed(self.workspace)
+        self.scope = scope
+        self.adapter = adapter
+        self.max_attempts = max_attempts
+        self.lease_seconds = lease_seconds
+        self.store = PersistentExecutionStore(state_db)
+        self.specs = {spec.stage: spec for spec in TASKS}
+
+    def close(self) -> None:
+        self.store.close()
+
+    def sync_ready_tasks(self) -> int:
+        """Persist dependency-ready task contracts; never creates dependent work early."""
+        created = 0
+        for spec in TASKS:
+            if self.store.task_for_stage(spec.stage):
+                continue
+            dependencies = [self.store.task_for_stage(stage) for stage in spec.depends_on]
+            if any(dep is None or dep["state"] != "verified" for dep in dependencies):
+                continue
+            get_specialist(spec.specialist)
+            self.scope.assert_specialist_allowed(spec.specialist)
+            wo_id = f"wo-{uuid.uuid4().hex[:12]}"
+            contract = self._contract(spec)
+            created += int(self.store.enqueue(
+                wo_id=wo_id,
+                stage=spec.stage,
+                specialist=spec.specialist,
+                objective=spec.objective,
+                contract=contract,
+                depends_on=list(spec.depends_on),
+                max_attempts=self.max_attempts,
+            ))
+        return created
+
+    def run(self, *, max_tasks: int = 1, worker: str | None = None) -> dict[str, Any]:
+        if max_tasks < 1 or max_tasks > 100:
+            raise ValueError("max_tasks must be between 1 and 100")
+        worker = worker or f"{socket.gethostname()}:{os.getpid()}"
+        completed = []
+        self.store.recover_expired()
+        for _ in range(max_tasks):
+            self.sync_ready_tasks()
+            task = self.store.claim_next(worker, lease_seconds=self.lease_seconds)
+            if task is None:
+                break
+            completed.append(self._execute_claimed(task, worker))
+        return {
+            "workspace": self.workspace,
+            "worker": worker,
+            "processed": len(completed),
+            "results": completed,
+            "tasks": self.status(),
+        }
+
+    def status(self) -> dict[str, Any]:
+        result = {}
+        for spec in TASKS:
+            task = self.store.task_for_stage(spec.stage)
+            if task:
+                result[spec.stage] = {
+                    "wo_id": task["wo_id"],
+                    "specialist": task["specialist"],
+                    "state": task["state"],
+                    "attempts": task["attempts"],
+                    "max_attempts": task["max_attempts"],
+                    "evidence": self.store.evidence_manifest(task["wo_id"]),
+                    "last_error": task["last_error"],
+                }
+        return result
+
+    def _execute_claimed(self, task: dict[str, Any], worker: str) -> dict[str, Any]:
+        spec = self.specs[task["stage"]]
+        envelope = {
+            "wo_id": task["wo_id"],
+            "stage": spec.stage,
+            "objective": spec.objective,
+            "repository_scope": self.workspace,
+            "relevant_paths": list(spec.relevant_paths),
+            "dependencies": task["depends_on"],
+            "acceptance_criteria": list(spec.acceptance_criteria),
+            "required_evidence": list(spec.required_evidence),
+            "allowed_operations": list(spec.allowed_operations),
+            "prohibited_operations": list(spec.prohibited_operations),
+            "attempt": task["attempts"],
+            "max_attempts": task["max_attempts"],
+            "instructions": (
+                "Work only inside repository_scope. Inspect existing work before editing. "
+                "Preserve unrelated user changes. Never modify main, force-push, delete branches, "
+                "write firmware/ESP/disks/boot variables, or modify upstream projects. "
+                "Run only safe host-side checks. Report exact files, commands, full outputs, "
+                "and limitations. Return JSON with accepted=true only when the work is complete."
+            ),
+        }
+        delivery = self._dispatch(spec.specialist, envelope)
+        accepted = delivery.get("accepted") is True and not delivery.get("error")
+        delivery_bytes = self._json_bytes(delivery)
+        ev = self.store.record_delivery(
+            task["wo_id"], worker, delivery_bytes, accepted=accepted,
+            error=delivery.get("error") or delivery.get("rejection_reason"),
+        )
+        if not accepted:
+            return {"wo_id": task["wo_id"], "stage": spec.stage,
+                    "state": self.store.get_task(task["wo_id"])["state"],
+                    "delivery_evidence": ev, "reason": delivery.get("error") or delivery.get("rejection_reason", "delivery not accepted")}
+
+        review_results = {}
+        for role in REVIEWERS:
+            self.scope.assert_specialist_allowed(role)
+            review_envelope = {
+                "wo_id": task["wo_id"],
+                "stage": spec.stage,
+                "review_role": role,
+                "objective": "Independently review this exact delivery. Do not trust the specialist's claims.",
+                "acceptance_criteria": list(spec.acceptance_criteria),
+                "required_evidence": list(spec.required_evidence),
+                "delivery": delivery,
+                "delivery_evidence": ev,
+                "repository_scope": self.workspace,
+                "instructions": (
+                    "Inspect the changed repository state and independently test claims where feasible. "
+                    "Do not edit files. Return JSON with verdict exactly PASS or FAIL, findings, "
+                    "commands_run, and evidence. PASS requires sufficient reproducible evidence."
+                ),
+            }
+            review = self._dispatch(role, review_envelope)
+            verdict = "PASS" if review.get("verdict") == "PASS" and not review.get("error") else "FAIL"
+            result = self.store.record_review(task["wo_id"], role, verdict, self._json_bytes(review))
+            review_results[role] = {"verdict": verdict, **result}
+        return {"wo_id": task["wo_id"], "stage": spec.stage,
+                "state": self.store.get_task(task["wo_id"])["state"],
+                "delivery_evidence": ev, "reviews": review_results}
+
+    def _dispatch(self, specialist: str, envelope: dict[str, Any]) -> dict[str, Any]:
+        self.scope.assert_specialist_allowed(specialist)
+        result = self.adapter.dispatch_specialist(
+            specialist, envelope, workspace=self.workspace, dry_run=False
+        )
+        if not isinstance(result, dict):
+            return {"error": "specialist response was not a JSON object"}
+        return result
+
+    @staticmethod
+    def _contract(spec: NorthstarTaskSpec) -> dict[str, Any]:
+        return {
+            "objective": spec.objective,
+            "relevant_paths": list(spec.relevant_paths),
+            "acceptance_criteria": list(spec.acceptance_criteria),
+            "required_evidence": list(spec.required_evidence),
+            "allowed_operations": list(spec.allowed_operations),
+            "prohibited_operations": list(spec.prohibited_operations),
+            "depends_on": list(spec.depends_on),
+        }
+
+    @staticmethod
+    def _json_bytes(value: dict[str, Any]) -> bytes:
+        return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
