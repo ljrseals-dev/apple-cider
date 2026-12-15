@@ -138,6 +138,7 @@ class NorthstarExecutionEngine:
         if self.require_git:
             self._validate_git_workspace()
         completed = []
+        self._sync_evidence_index()
         resumed_reviews = self._resume_pending_reviews()
         self.store.recover_expired()
         for _ in range(max_tasks):
@@ -157,7 +158,7 @@ class NorthstarExecutionEngine:
 
     def status(self) -> dict[str, Any]:
         result = {}
-        for spec in TASKS:
+        for spec in self.specs.values():
             task = self.store.task_for_stage(spec.stage)
             if task:
                 result[spec.stage] = {
@@ -290,6 +291,18 @@ class NorthstarExecutionEngine:
         self.evidence_store.ingest(
             payload, "northstar", "expert_trace", f"sqlite://{evidence['evidence_id']}"
         )
+
+    def _sync_evidence_index(self) -> None:
+        for spec in self.specs.values():
+            task = self.store.task_for_stage(spec.stage)
+            if task is None:
+                continue
+            for record in self.store.evidence_manifest(task["wo_id"]):
+                payload = self.store.evidence_payload(record["evidence_id"])
+                self.evidence_store.ingest(
+                    payload, "northstar", record["kind"],
+                    f"sqlite://{record['evidence_id']}",
+                )
 
     def _resume_pending_reviews(self) -> list[dict[str, Any]]:
         resumed = []
