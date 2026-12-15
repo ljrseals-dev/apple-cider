@@ -20,11 +20,14 @@ class EvidenceItem:
 
 
 class EvidenceStore:
-    def __init__(self, db_path: str = ":memory:"):
+    def __init__(self, db_path: str = ":memory:", table_name: str = "evidence"):
+        if table_name not in {"evidence", "evidence_index"}:
+            raise ValueError("unsupported evidence table name")
+        self.table_name = table_name
         self.conn = sqlite3.connect(db_path, check_same_thread=False)
         self.conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS evidence (
+            f"""
+            CREATE TABLE IF NOT EXISTS {self.table_name} (
                 evidence_id TEXT PRIMARY KEY,
                 sha256 TEXT NOT NULL,
                 source_host TEXT NOT NULL,
@@ -47,7 +50,7 @@ class EvidenceStore:
         eid = f"ev-{sha[:16]}"
         now = time.time()
         self.conn.execute(
-            "INSERT OR IGNORE INTO evidence VALUES (?, ?, ?, ?, ?, ?)",
+            f"INSERT OR IGNORE INTO {self.table_name} VALUES (?, ?, ?, ?, ?, ?)",
             (eid, sha, source_host, now, artifact_type, payload_ref),
         )
         self.conn.commit()
@@ -68,7 +71,7 @@ class EvidenceStore:
 
     def manifest(self) -> dict:
         rows = self.conn.execute(
-            "SELECT evidence_id, sha256, source_host, captured_at, artifact_type, payload_ref FROM evidence"
+            f"SELECT evidence_id, sha256, source_host, captured_at, artifact_type, payload_ref FROM {self.table_name}"
         ).fetchall()
         return {
             r[0]: {
