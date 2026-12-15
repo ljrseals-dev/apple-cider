@@ -37,3 +37,19 @@ def test_northstar_attack_validator_accepts_scoped_paths():
         wo, delivery, scope, ["src/", "include/"]
     )
     assert result["verdict"] == "PASS"
+
+
+def test_northstar_attack_validator_rejects_symlink_escape(tmp_path):
+    workspace = tmp_path / "Northstar"
+    outside = tmp_path / "outside.c"
+    (workspace / "src").mkdir(parents=True)
+    outside.write_text("not in repository")
+    (workspace / "src" / "escape.c").symlink_to(outside)
+    wo = WorkOrder.create("northstar_c_systems", "northstar:c-core")
+    wo.state = WOState.ACCEPTED
+    delivery = {"files_changed": ["src/escape.c"]}
+    scope = {"scope": str(workspace), "workspace": str(workspace)}
+    result = ReviewAttackValidator().validate_northstar(
+        wo, delivery, scope, ["src/", "include/"]
+    )
+    assert result["verdict"] == "FAIL"
