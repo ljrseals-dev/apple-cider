@@ -2,7 +2,7 @@ name: Python CI
 
 on:
   push:
-    branches: ["main", "integration/cortex-evidence-bridge"]
+    branches: ["main", "integration/cortex-evidence-bridge", "feat/5-senses-autonomous-build-orchestration"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
