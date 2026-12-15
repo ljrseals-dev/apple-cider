@@ -60,7 +60,7 @@ def main() -> None:
         if args.execute:
             result = engine.run(max_tasks=args.max_tasks)
         else:
-            engine.sync_ready_tasks()
+            engine.sync_ready_tasks(require_authorization=False)
             result = {"mode": "plan_only", "execution_started": False, "tasks": engine.status()}
         print(json.dumps(result, indent=2))
     finally:
