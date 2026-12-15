@@ -10,14 +10,98 @@ from typing import Optional
 from .work_order import WorkOrder, WOState
 from .registry import get_specialist, SPECIALISTS, list_by_class
 from .scope import Scope
+from .persistence import WorkOrderStore
 from evidence.store import EvidenceStore
 
 
 class Conductor:
-    def __init__(self, evidence: EvidenceStore, scope: Scope):
+    def __init__(
+        self,
+        evidence: EvidenceStore,
+        scope: Scope,
+        state_store: Optional[WorkOrderStore] = None,
+    ):
         self.evidence = evidence
         self.scope = scope
-        self.work_orders: dict[str, WorkOrder] = {}
+        self.state_store = state_store
+        self.work_orders: dict[str, WorkOrder] = {
+            wo.wo_id: wo for wo in (state_store.load_all() if state_store else [])
+        }
+
+    def persist(self, work_order: WorkOrder) -> None:
+        """Persist the latest state snapshot when durable storage is configured."""
+        if self.state_store is not None:
+            self.state_store.save(work_order)
+
+    def plan_software_build(self, task_id: str, goal: str) -> list[WorkOrder]:
+        """Issue staged, bounded software-build work orders without doing research.
+
+        Architecture is the first gate. Domain specialists fan out only after the
+        architecture work order is VERIFIED. Verification is staged only after
+        all domain work orders are VERIFIED by the two independent review roles.
+        """
+        prefix = f"build:{task_id}:"
+        stages = {
+            "architecture": "architecture_integrator",
+            "classical_neural": "classical_neural_specialist",
+            "associative_memory": "associative_memory_specialist",
+            "expert_systems": "expert_systems_specialist",
+            "language": "language_model_specialist",
+            "archive_retrieval": "archive_retrieval_specialist",
+            "sensory": "sensory_systems_specialist",
+            "multimodal": "multimodal_representation_specialist",
+            "security_privacy": "security_privacy_specialist",
+            "verification": "verification_specialist",
+        }
+
+        def find(key: str) -> Optional[WorkOrder]:
+            stage = prefix + key
+            return next(
+                (wo for wo in self.work_orders.values() if wo.research_stage == stage),
+                None,
+            )
+
+        def issue(key: str, specialist: str, dependencies: list[str]) -> WorkOrder:
+            wo = self._issue(
+                specialist,
+                prefix + key,
+                depends_on=dependencies,
+                reason=f"{task_id}: {goal}",
+            )
+            return wo
+
+        architecture = find("architecture")
+        if architecture is None:
+            return [issue("architecture", stages["architecture"], [])]
+        if architecture.state != WOState.VERIFIED:
+            return []
+
+        domain_keys = [
+            "classical_neural", "associative_memory", "expert_systems",
+            "language", "archive_retrieval", "sensory", "multimodal",
+            "security_privacy",
+        ]
+        domain_orders = [find(key) for key in domain_keys]
+        if any(order is None for order in domain_orders):
+            dependency_ids = [architecture.wo_id]
+            return [
+                issue(key, stages[key], dependency_ids)
+                for key, order in zip(domain_keys, domain_orders)
+                if order is None
+            ]
+        if any(order.state != WOState.VERIFIED for order in domain_orders if order):
+            return []
+
+        verification = find("verification")
+        if verification is None:
+            return [
+                issue(
+                    "verification",
+                    stages["verification"],
+                    [order.wo_id for order in domain_orders if order is not None],
+                )
+            ]
+        return []
 
     def plan(self, task_id: str, goal: str) -> list[WorkOrder]:
         """
@@ -119,12 +203,14 @@ class Conductor:
             issue_reason=reason,
         )
         self.work_orders[wo.wo_id] = wo
+        self.persist(wo)
         return wo
 
     def dispatch(self, wo_id: str) -> WorkOrder:
         wo = self.work_orders[wo_id]
         self.scope.assert_specialist_allowed(wo.specialist)
         wo.transition(WOState.DISPATCHED, actor_role="conductor")
+        self.persist(wo)
         return wo
 
     # ----- read-only state helpers -----
