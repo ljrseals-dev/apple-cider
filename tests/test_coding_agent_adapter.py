@@ -1,5 +1,4 @@
 """Tests for the Coding-agent subprocess bridge; no model or cma binary required."""
-import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -38,7 +37,7 @@ def assert_command(command, kwargs):
     assert kwargs["check"] is False
     return SimpleNamespace(
         returncode=0,
-        stdout=f"isolated attempt: worktree={Path(kwargs['cwd']) / 'agent-worktree'} branch=cma/run-test\\nEVIDENCE",
+        stdout=f"isolated attempt: worktree={Path(kwargs['cwd']) / 'agent-worktree'} branch=cma/run-test\nEVIDENCE",
         stderr="",
     )
 
