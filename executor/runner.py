@@ -9,9 +9,11 @@ from __future__ import annotations
 import fnmatch
 import json
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlparse
+
+from orchestration.registry import get_specialist
 
 REQUIRED_FIELDS = (
     "wo_id",
@@ -42,6 +44,11 @@ def load_work_order(path: str | Path) -> dict[str, Any]:
             raise ValueError(f"work order field {key!r} must be a non-empty list")
         if not all(isinstance(item, str) and item.strip() for item in value[key]):
             raise ValueError(f"work order field {key!r} must contain non-empty strings")
+    for pattern in value["allowed_paths"]:
+        path_pattern = PurePosixPath(pattern.replace("\\\\", "/"))
+        if path_pattern.is_absolute() or ".." in path_pattern.parts:
+            raise ValueError("allowed_paths entries must stay inside the repository")
+    get_specialist(value["specialist"])
     return value
 
 
@@ -167,6 +174,7 @@ def execute_work_order(
         "specialist": work_order["specialist"],
         "repository": work_order["repository"],
         **identity,
+        "head_after": head_after,
         "state": state,
         "changed_paths": changed,
         "out_of_scope_paths": out_of_scope,
