@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -67,7 +68,11 @@ class CodexAdapter:
         if not api_key:
             return {"specialist": specialist, "error": f"missing required environment variable {self.provider.api_key_env}"}
         prompt = json.dumps({"specialist": specialist, "work_order": work_order}, ensure_ascii=False)
-        env = os.environ.copy()
+        env = {
+            key: os.environ[key]
+            for key in ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "TMP", "TEMP", "SYSTEMROOT")
+            if key in os.environ
+        }
         env[self.provider.api_key_env] = api_key
         cmd = [
             self.codex_binary, "exec", "--cd", workspace, "--ignore-user-config",
@@ -81,8 +86,11 @@ class CodexAdapter:
             prompt,
         ]
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, env=env,
-                                  timeout=self.timeout, check=False)
+            with tempfile.TemporaryDirectory(prefix="apple-cider-codex-home-") as codex_home:
+                isolated_env = dict(env)
+                isolated_env["CODEX_HOME"] = codex_home
+                proc = subprocess.run(cmd, capture_output=True, text=True, env=isolated_env,
+                                      timeout=self.timeout, check=False)
         except subprocess.TimeoutExpired:
             return {"specialist": specialist, "error": f"Codex execution timed out after {self.timeout}s"}
         except OSError as exc:
