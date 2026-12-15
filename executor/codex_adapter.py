@@ -66,7 +66,7 @@ class CodexAdapter:
         env = os.environ.copy()
         env[self.provider.api_key_env] = api_key
         cmd = [
-            self.codex_binary, "exec", "--cd", workspace,
+            self.codex_binary, "exec", "--cd", workspace, "--ignore-user-config",
             "--sandbox", "workspace-write", "--ask-for-approval", "never",
             "--color", "never", "--model", self.provider.model,
             "--config", "model_provider=apple_cider",
