@@ -52,3 +52,9 @@ reviewed adapters are connected. No TI-84 hardware test is claimed.
 ## Validation record
 Tests are written. They have not been run in this write session. CI status and
 workflow run IDs must be recorded after GitHub Actions executes.
+
+## Advisory adapter boundary
+The Watchtower adapter is an API contract, not a sandbox. A concrete implementation
+must be separately reviewed and constrained so it cannot perform host writes or
+automatic enforcement. Rejecting enforcement-shaped response fields is not a
+substitute for process isolation or least-privilege credentials.
