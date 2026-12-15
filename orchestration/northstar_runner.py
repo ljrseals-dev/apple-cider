@@ -242,6 +242,7 @@ class NorthstarExecutionEngine:
         return resumed
 
     def _dispatch(self, specialist: str, envelope: dict[str, Any]) -> dict[str, Any]:
+        self._assert_project_mcp_disabled()
         self.scope.assert_specialist_allowed(specialist)
         result = self.adapter.dispatch_specialist(
             specialist, envelope, workspace=self.workspace, dry_run=False
