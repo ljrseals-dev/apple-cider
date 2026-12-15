@@ -1,4 +1,5 @@
 import pytest
+import sqlite3
 
 from orchestration.execution_store import PersistentExecutionStore
 
@@ -68,3 +69,15 @@ def test_failed_review_requires_rework_or_blocks_at_limit():
     assert result["state"] == "accepted"
     result = store.record_review("wo-1", "review_attack_validator", "PASS", b'{"verdict":"PASS"}')
     assert result["state"] == "blocked"
+
+
+def test_evidence_and_event_ledger_are_append_only():
+    store = PersistentExecutionStore(":memory:")
+    _enqueue(store)
+    store.claim_next("worker")
+    ev = store.record_delivery("wo-1", "worker", b'{"accepted":true}', accepted=True)
+    event_id = store.event_log("wo-1")[0]["event_id"]
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        store.conn.execute("DELETE FROM evidence WHERE evidence_id=?", (ev["evidence_id"],))
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        store.conn.execute("UPDATE events SET actor='tampered' WHERE event_id=?", (event_id,))
