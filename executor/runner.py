@@ -96,10 +96,11 @@ def verify_workspace(workspace: str | Path, work_order: dict[str, Any]) -> dict[
     return {"workspace": str(repo_root), "branch": branch, "head_before": head, "origin": remote}
 
 
-def _changed_paths(workspace: Path) -> list[str]:
-    tracked = _git(workspace, "diff", "--name-only").splitlines()
+def _changed_paths(workspace: Path, base_head: str) -> list[str]:
+    committed = _git(workspace, "diff", "--name-only", f"{base_head}..HEAD").splitlines()
+    unstaged = _git(workspace, "diff", "--name-only").splitlines()
     untracked = _git(workspace, "ls-files", "--others", "--exclude-standard").splitlines()
-    return sorted(set(tracked + untracked))
+    return sorted(set(committed + unstaged + untracked))
 
 
 def _is_allowed(path: str, allowed_paths: list[str]) -> bool:
@@ -140,7 +141,16 @@ def execute_work_order(
         sandbox_mode=sandbox_mode,
         timeout_seconds=timeout_seconds,
     )
-    changed = [] if dry_run else _changed_paths(Path(identity["workspace"]))
+    changed = (
+        []
+        if dry_run
+        else _changed_paths(Path(identity["workspace"]), identity["head_before"])
+    )
+    head_after = (
+        identity["head_before"]
+        if dry_run
+        else _git(Path(identity["workspace"]), "rev-parse", "HEAD")
+    )
     out_of_scope = [
         path for path in changed if not _is_allowed(path, work_order["allowed_paths"])
     ]
