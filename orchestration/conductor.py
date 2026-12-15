@@ -209,6 +209,17 @@ class Conductor:
     def dispatch(self, wo_id: str) -> WorkOrder:
         wo = self.work_orders[wo_id]
         self.scope.assert_specialist_allowed(wo.specialist)
+        missing_dependencies = [
+            dependency_id
+            for dependency_id in wo.depends_on
+            if dependency_id not in self.work_orders
+            or self.work_orders[dependency_id].state != WOState.VERIFIED
+        ]
+        if missing_dependencies:
+            raise PermissionError(
+                "work-order dependencies are not verified: "
+                + ", ".join(missing_dependencies)
+            )
         wo.transition(WOState.DISPATCHED, actor_role="conductor")
         self.persist(wo)
         return wo
