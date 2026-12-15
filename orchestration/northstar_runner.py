@@ -41,6 +41,9 @@ class NorthstarExecutionEngine:
         if lease_seconds < 10 or lease_seconds > 86400:
             raise ValueError("lease_seconds must be between 10 and 86400")
         self.workspace = str(Path(workspace).resolve(strict=True))
+        db_path = Path(state_db).expanduser().resolve()
+        if db_path == Path(self.workspace) or Path(self.workspace) in db_path.parents:
+            raise PermissionError("persistent state database must be outside the target checkout")
         if not Path(self.workspace).is_dir():
             raise ValueError("workspace must be an existing directory")
         scope.assert_read_root_allowed(self.workspace)
@@ -50,8 +53,8 @@ class NorthstarExecutionEngine:
         self.max_attempts = max_attempts
         self.lease_seconds = lease_seconds
         self.require_git = require_git
-        self.store = PersistentExecutionStore(state_db)
-        self.evidence_store = EvidenceStore(db_path=state_db, table_name="evidence_index")
+        self.store = PersistentExecutionStore(str(db_path))
+        self.evidence_store = EvidenceStore(db_path=str(db_path), table_name="evidence_index")
         self.conductor = Conductor(self.evidence_store, scope)
         trace_id = "northstar-" + hashlib.sha256(self.workspace.encode("utf-8")).hexdigest()[:12]
         self.trace = ExpertTrace(trace_id)
