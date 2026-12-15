@@ -1,6 +1,6 @@
 import pytest
 
-from orchestration.northstar import NorthstarPlanner, TASKS
+from orchestration.northstar import TASKS, NorthstarPlanner
 from orchestration.scope import Scope
 from orchestration.work_order import WOState
 
