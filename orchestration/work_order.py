@@ -50,7 +50,7 @@ class WorkOrder:
     created_at: float = field(default_factory=time.time)
     rejection_reason: str | None = None
     falsification: dict = field(default_factory=dict)  # {role: "PASS"|"FAIL"}
-    issue_reason: Optional[str] = None
+    issue_reason: str | None = None
 
     @classmethod
     def create(
@@ -58,7 +58,7 @@ class WorkOrder:
         specialist: str,
         research_stage: str,
         depends_on: list[str] | None = None,
-        issue_reason: Optional[str] = None,
+        issue_reason: str | None = None,
     ) -> WorkOrder:
         return cls(
             wo_id=f"wo-{uuid.uuid4().hex[:12]}",
@@ -72,7 +72,7 @@ class WorkOrder:
         self,
         target: WOState,
         actor_role: str,
-        reason: Optional[str] = None,
+        reason: str | None = None,
     ) -> None:
         if target not in ALLOWED_TRANSITIONS[self.state]:
             raise ValueError(f"illegal transition {self.state.value} -> {target.value}")
