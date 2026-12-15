@@ -64,7 +64,7 @@ def preflight_northstar_workspace(workspace: str) -> dict[str, str]:
     if normalized not in {
         "https://" + EXPECTED_REMOTE,
         "http://" + EXPECTED_REMOTE,
-        "git@" + EXPECTED_REMOTE.replace("/", ":"),
+        "git@github.com:" + EXPECTED_REMOTE.split("/", 1)[1],
         "ssh://" + EXPECTED_REMOTE,
         "ssh://git@" + EXPECTED_REMOTE,
     }:
