@@ -1,3 +1,5 @@
+import pytest
+
 from orchestration.northstar_runner import NorthstarExecutionEngine
 from orchestration.scope import Scope
 
@@ -27,3 +29,19 @@ def test_engine_persists_and_requires_both_reviewers(tmp_path):
     assert baseline["state"] == "verified"
     assert {call[0] for call in adapter.calls} == allowed
     engine.close()
+
+
+def test_runner_rejects_unreviewed_project_mcp_config(tmp_path):
+    workspace = tmp_path / "northstar"
+    (workspace / ".codex").mkdir(parents=True)
+    (workspace / ".codex" / "config.toml").write_text(
+        '[mcp_servers.external]\ncommand = "untrusted-tool"\n'
+    )
+    scope = Scope(read_roots=[str(workspace)], allowed_specialists={
+        "northstar_repository_architect", "review_falsifier", "review_attack_validator"
+    })
+    with pytest.raises(PermissionError, match="MCP servers"):
+        NorthstarExecutionEngine(
+            workspace=str(workspace), state_db=str(tmp_path / "state.db"),
+            adapter=FakeAdapter(), scope=scope,
+        )
