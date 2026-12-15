@@ -6,6 +6,7 @@ No firmware, disk, ESP, or boot-variable writes are part of this runner.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import socket
@@ -16,10 +17,15 @@ from pathlib import Path
 from typing import Any
 
 from executor.codex_adapter import CodexAdapter
+from evidence.store import EvidenceStore
+from orchestration.conductor import Conductor
 from orchestration.execution_store import PersistentExecutionStore
 from orchestration.northstar import TASKS, NorthstarTaskSpec
 from orchestration.registry import get_specialist
 from orchestration.scope import Scope
+from orchestration.work_order import WorkOrder, WOState
+from review.falsifier import ReviewAttackValidator, ReviewFalsifier
+from trace.expert_trace import ExpertTrace
 
 
 REVIEWERS = ("review_falsifier", "review_attack_validator")
@@ -40,6 +46,12 @@ class NorthstarExecutionEngine:
         self.lease_seconds = lease_seconds
         self.require_git = require_git
         self.store = PersistentExecutionStore(state_db)
+        self.evidence_store = EvidenceStore(db_path=state_db, table_name="evidence_index")
+        self.conductor = Conductor(self.evidence_store, scope)
+        trace_id = "northstar-" + hashlib.sha256(self.workspace.encode("utf-8")).hexdigest()[:12]
+        self.trace = ExpertTrace(trace_id)
+        self.review_falsifier = ReviewFalsifier()
+        self.review_attack_validator = ReviewAttackValidator()
         self.specs = {spec.stage: spec for spec in TASKS}
 
     def _validate_git_workspace(self) -> None:
@@ -84,6 +96,7 @@ class NorthstarExecutionEngine:
             )
 
     def close(self) -> None:
+        self.evidence_store.conn.close()
         self.store.close()
 
     def sync_ready_tasks(self, *, require_authorization: bool = True) -> int:
@@ -98,10 +111,16 @@ class NorthstarExecutionEngine:
             get_specialist(spec.specialist)
             if require_authorization and spec.specialist not in self.scope.allowed_specialists:
                 continue
-            wo_id = f"wo-{uuid.uuid4().hex[:12]}"
+            dependency_ids = [dep["wo_id"] for dep in dependencies if dep is not None]
+            wo = self.conductor.issue_typed_work_order(
+                specialist=spec.specialist,
+                stage=spec.stage,
+                depends_on=dependency_ids,
+                reason=spec.objective,
+            )
             contract = self._contract(spec)
             created += int(self.store.enqueue(
-                wo_id=wo_id,
+                wo_id=wo.wo_id,
                 stage=spec.stage,
                 specialist=spec.specialist,
                 objective=spec.objective,
@@ -181,12 +200,22 @@ class NorthstarExecutionEngine:
             task["wo_id"], worker, delivery_bytes, accepted=accepted,
             error=delivery.get("error") or delivery.get("rejection_reason"),
         )
+        indexed_delivery = self.evidence_store.ingest(
+            delivery_bytes, "northstar", "specialist_delivery", f"sqlite://{ev['evidence_id']}"
+        )
+        self.trace.record("delivery", task["wo_id"], spec.specialist, {
+            "accepted": accepted, "evidence_id": ev["evidence_id"], "sha256": ev["sha256"],
+        })
         if not accepted:
+            self._persist_trace(task["wo_id"], task["attempts"])
             return {"wo_id": task["wo_id"], "stage": spec.stage,
                     "state": self.store.get_task(task["wo_id"])["state"],
                     "delivery_evidence": ev, "reason": delivery.get("error") or delivery.get("rejection_reason", "delivery not accepted")}
 
-        review_results = self._run_reviews(task, spec, delivery, ev, REVIEWERS)
+        delivery_for_review = dict(delivery)
+        delivery_for_review["evidence_refs"] = [indexed_delivery.evidence_id]
+        review_results = self._run_reviews(task, spec, delivery_for_review, ev, REVIEWERS)
+        self._persist_trace(task["wo_id"], task["attempts"])
         return {"wo_id": task["wo_id"], "stage": spec.stage,
                 "state": self.store.get_task(task["wo_id"])["state"],
                 "delivery_evidence": ev, "reviews": review_results}
@@ -194,9 +223,26 @@ class NorthstarExecutionEngine:
     def _run_reviews(self, task: dict[str, Any], spec: NorthstarTaskSpec,
                      delivery: dict[str, Any], delivery_evidence: dict[str, str],
                      roles: tuple[str, ...] | list[str]) -> dict[str, Any]:
+        wo = WorkOrder(
+            task["wo_id"], task["specialist"], task["stage"], state=WOState.ACCEPTED
+        )
+        evidence_manifest = self.evidence_store.manifest()
+        falsifier_preflight = self.review_falsifier.review_northstar(
+            wo, delivery, evidence_manifest
+        )
+        attack_preflight = self.review_attack_validator.validate_northstar(
+            wo, delivery,
+            {"scope": self.workspace, "workspace": self.workspace},
+            list(spec.relevant_paths),
+        )
+        preflights = {
+            "review_falsifier": falsifier_preflight,
+            "review_attack_validator": attack_preflight,
+        }
         review_results = {}
         for role in roles:
             self.scope.assert_specialist_allowed(role)
+            preflight = preflights[role]
             review_envelope = {
                 "wo_id": task["wo_id"],
                 "stage": spec.stage,
@@ -206,18 +252,39 @@ class NorthstarExecutionEngine:
                 "required_evidence": list(spec.required_evidence),
                 "delivery": delivery,
                 "delivery_evidence": delivery_evidence,
+                "structural_preflight": preflight,
                 "repository_scope": self.workspace,
                 "instructions": (
                     "Inspect the changed repository state and independently test claims where feasible. "
                     "Do not edit files. Return JSON with verdict exactly PASS or FAIL, findings, "
-                    "commands_run, and evidence. PASS requires sufficient reproducible evidence."
+                    "commands_run, and evidence. PASS requires sufficient reproducible evidence. "
+                    "A structural_preflight FAIL cannot be overridden."
                 ),
             }
             review = self._dispatch(role, review_envelope)
-            verdict = "PASS" if review.get("verdict") == "PASS" and not review.get("error") else "FAIL"
-            result = self.store.record_review(task["wo_id"], role, verdict, self._json_bytes(review))
-            review_results[role] = {"verdict": verdict, **result}
+            verdict = (
+                "PASS" if review.get("verdict") == "PASS"
+                and not review.get("error") and preflight.get("verdict") == "PASS"
+                else "FAIL"
+            )
+            review_payload = self._json_bytes({"codex_review": review, "structural_preflight": preflight})
+            result = self.store.record_review(task["wo_id"], role, verdict, review_payload)
+            self.evidence_store.ingest(
+                review_payload, "northstar", f"{role}_review", f"sqlite://{result['evidence_id']}"
+            )
+            self.trace.record("review", task["wo_id"], role, {
+                "verdict": verdict, "preflight": preflight.get("verdict"),
+                "evidence_id": result["evidence_id"], "sha256": result["sha256"],
+            })
+            review_results[role] = {"verdict": verdict, "preflight": preflight, **result}
         return review_results
+
+    def _persist_trace(self, wo_id: str, attempt: int) -> None:
+        payload = self._json_bytes(self.trace.export())
+        evidence = self.store.add_evidence(wo_id, attempt, "expert_trace", payload)
+        self.evidence_store.ingest(
+            payload, "northstar", "expert_trace", f"sqlite://{evidence['evidence_id']}"
+        )
 
     def _resume_pending_reviews(self) -> list[dict[str, Any]]:
         resumed = []
