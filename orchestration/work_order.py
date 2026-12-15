@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from enum import Enum
-from typing import Optional
 import time
 import uuid
+from dataclasses import dataclass, field
+from enum import Enum
 
 
 class WOState(str, Enum):
@@ -49,7 +48,7 @@ class WorkOrder:
     state: WOState = WOState.CREATED
     rework_count: int = 0
     created_at: float = field(default_factory=time.time)
-    rejection_reason: Optional[str] = None
+    rejection_reason: str | None = None
     falsification: dict = field(default_factory=dict)  # {role: "PASS"|"FAIL"}
     issue_reason: Optional[str] = None
 
@@ -58,9 +57,9 @@ class WorkOrder:
         cls,
         specialist: str,
         research_stage: str,
-        depends_on: Optional[list[str]] = None,
+        depends_on: list[str] | None = None,
         issue_reason: Optional[str] = None,
-    ) -> "WorkOrder":
+    ) -> WorkOrder:
         return cls(
             wo_id=f"wo-{uuid.uuid4().hex[:12]}",
             specialist=specialist,
@@ -78,11 +77,10 @@ class WorkOrder:
         if target not in ALLOWED_TRANSITIONS[self.state]:
             raise ValueError(f"illegal transition {self.state.value} -> {target.value}")
 
-        if target in (WOState.VERIFIED, WOState.FALSIFIED):
-            if actor_role not in REVIEW_ROLES:
-                raise PermissionError(
-                    "only review roles may verify or falsify a work order"
-                )
+        if target in (WOState.VERIFIED, WOState.FALSIFIED) and actor_role not in REVIEW_ROLES:
+            raise PermissionError(
+                "only review roles may verify or falsify a work order"
+            )
 
         if target == WOState.VERIFIED:
             both = self.falsification
