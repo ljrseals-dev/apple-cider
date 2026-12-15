@@ -1,5 +1,4 @@
 """Offline tests for the guarded NORTHSTAR build entry point."""
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
