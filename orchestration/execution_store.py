@@ -203,10 +203,11 @@ class PersistentExecutionStore:
                               (wo_id, row[1], role, verdict, ev["evidence_id"], time.time()))
             reviews = self.conn.execute("SELECT role,verdict FROM reviews WHERE wo_id=? AND attempt=?", (wo_id, row[1])).fetchall()
             verdicts = {x["role"]: x["verdict"] for x in reviews}
-            if "FAIL" in verdicts.values():
-                state = "blocked" if row[1] >= row[2] else "rework_required"
-            elif all(verdicts.get(r) == "PASS" for r in REVIEW_ROLES):
-                state = "verified"
+            if all(r in verdicts for r in REVIEW_ROLES):
+                if all(verdicts.get(r) == "PASS" for r in REVIEW_ROLES):
+                    state = "verified"
+                else:
+                    state = "blocked" if row[1] >= row[2] else "rework_required"
             else:
                 state = "accepted"
             self.conn.execute("UPDATE tasks SET state=?,updated_at=?,last_error=? WHERE wo_id=?",
