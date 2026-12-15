@@ -13,7 +13,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("goal")
     parser.add_argument("--workspace", default=".")
     parser.add_argument("--binary", default="cma")
-    parser.add_argument("--backend", choices=("local", "anthropic"), default="local")
     parser.add_argument("--model")
     parser.add_argument("--local-url")
     parser.add_argument("--timeout", type=int, default=1800)
@@ -24,7 +23,6 @@ def main(argv: list[str] | None = None) -> int:
 
     config = CodingAgentConfig(
         binary=args.binary,
-        backend=args.backend,
         model=args.model,
         local_url=args.local_url,
         timeout_seconds=args.timeout,
