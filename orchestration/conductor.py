@@ -5,10 +5,8 @@ Never performs research work. Never receives full specialist reasoning traces.
 
 from __future__ import annotations
 
-from typing import Optional
-
 from .work_order import WorkOrder, WOState
-from .registry import get_specialist, SPECIALISTS, list_by_class
+from .registry import get_specialist, list_by_class
 from .scope import Scope
 from evidence.store import EvidenceStore
 
