@@ -79,3 +79,14 @@ def test_runner_pins_feature_branch_and_head(tmp_path):
     with pytest.raises(PermissionError, match="HEAD changed"):
         restarted.run(max_tasks=1, worker="git-test")
     restarted.close()
+
+
+def test_runner_rejects_state_database_inside_checkout(tmp_path):
+    workspace = tmp_path / "northstar"
+    workspace.mkdir()
+    scope = Scope(read_roots=[str(workspace)], allowed_specialists=set())
+    with pytest.raises(PermissionError, match="outside the target checkout"):
+        NorthstarExecutionEngine(
+            workspace=str(workspace), state_db=str(workspace / ".state.sqlite3"),
+            adapter=FakeAdapter(), scope=scope, require_git=False,
+        )
