@@ -1,6 +1,8 @@
 import pytest
 import subprocess
 
+from evidence.store import EvidenceStore
+
 from orchestration.northstar_runner import NorthstarExecutionEngine
 from orchestration.scope import Scope
 
@@ -30,6 +32,9 @@ def test_engine_persists_and_requires_both_reviewers(tmp_path):
     assert baseline["state"] == "verified"
     assert {call[0] for call in adapter.calls} == allowed
     engine.close()
+    index = EvidenceStore(db_path=str(tmp_path / "state.db"), table_name="evidence_index")
+    assert index.manifest()
+    index.conn.close()
 
 
 def test_runner_rejects_unreviewed_project_mcp_config(tmp_path):
