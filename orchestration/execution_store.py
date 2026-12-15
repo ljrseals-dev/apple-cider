@@ -285,26 +285,41 @@ class PersistentExecutionStore:
             raise ValueError("review role or verdict is invalid")
         self.conn.execute("BEGIN IMMEDIATE")
         try:
-            row = self.conn.execute("SELECT state,attempts,max_attempts FROM tasks WHERE wo_id=?", (wo_id,)).fetchone()
+            row = self.conn.execute(
+                "SELECT state,attempts,max_attempts,specialist,stage FROM tasks WHERE wo_id=?",
+                (wo_id,),
+            ).fetchone()
             if row is None or row[0] != "accepted":
                 raise ValueError("review requires an accepted specialist delivery")
             ev = self.add_evidence(wo_id, row[1], f"{role}_review", payload)
-            self.conn.execute("INSERT INTO reviews VALUES (?,?,?,?,?,?)",
-                              (wo_id, row[1], role, verdict, ev["evidence_id"], time.time()))
-            reviews = self.conn.execute("SELECT role,verdict FROM reviews WHERE wo_id=? AND attempt=?", (wo_id, row[1])).fetchall()
-            verdicts = {x["role"]: x["verdict"] for x in reviews}
-            if all(r in verdicts for r in REVIEW_ROLES):
-                if all(verdicts.get(r) == "PASS" for r in REVIEW_ROLES):
-                    state = "verified"
+            self.conn.execute(
+                "INSERT INTO reviews VALUES (?,?,?,?,?,?)",
+                (wo_id, row[1], role, verdict, ev["evidence_id"], time.time()),
+            )
+            reviews = self.conn.execute(
+                "SELECT role,verdict FROM reviews WHERE wo_id=? AND attempt=?",
+                (wo_id, row[1]),
+            ).fetchall()
+            verdicts = {item["role"]: item["verdict"] for item in reviews}
+            wo = WorkOrder(wo_id, row[3], row[4], state=WOState.ACCEPTED)
+            if all(review_role in verdicts for review_role in REVIEW_ROLES):
+                if all(verdicts.get(review_role) == "PASS" for review_role in REVIEW_ROLES):
+                    wo.falsification = verdicts
+                    wo.transition(WOState.VERIFIED, actor_role=role)
                 else:
-                    state = "blocked" if row[1] >= row[2] else "rework_required"
-            else:
-                state = "accepted"
-            self.conn.execute("UPDATE tasks SET state=?,updated_at=?,last_error=? WHERE wo_id=?",
-                              (state, time.time(), "independent review failed" if "FAIL" in verdicts.values() else None, wo_id))
-            self._event(wo_id, role, "review", {"verdict": verdict, "state": state, "evidence": ev})
+                    target = WOState.BLOCKED if row[1] >= row[2] else WOState.REWORK_REQUIRED
+                    wo.transition(target, actor_role="conductor", reason="independent review failed")
+            self.conn.execute(
+                "UPDATE tasks SET state=?,updated_at=?,last_error=? WHERE wo_id=?",
+                (wo.state.value, time.time(),
+                 "independent review failed" if "FAIL" in verdicts.values() else None, wo_id),
+            )
+            self._event(wo_id, role, "review", {
+                "verdict": verdict, "state": wo.state.value, "evidence": ev,
+                "review_verdicts": verdicts,
+            })
             self.conn.execute("COMMIT")
-            return {**ev, "state": state}
+            return {**ev, "state": wo.state.value}
         except Exception:
             self.conn.execute("ROLLBACK")
             raise
