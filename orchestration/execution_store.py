@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 
-TERMINAL = {"verified", "falsified", "blocked"}
 REVIEW_ROLES = {"review_falsifier", "review_attack_validator"}
 
 
