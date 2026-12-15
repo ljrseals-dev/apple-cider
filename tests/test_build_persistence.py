@@ -67,13 +67,16 @@ def test_build_plan_gates_domain_fanout_on_verified_architecture() -> None:
 
 
 def test_dispatch_refuses_unverified_dependencies() -> None:
+    from orchestration.work_order import WorkOrder
+
     conductor = Conductor(EvidenceStore(), Scope())
-    architecture = conductor.plan_software_build("dependency-test", "test")[0]
-    _verify(conductor, architecture)
-    domain = conductor.plan_software_build("dependency-test", "test")
-    assert domain
-    blocked = domain[0]
+    prerequisite = WorkOrder.create("architecture_integrator", "build:prerequisite")
+    dependent = WorkOrder.create(
+        "classical_neural_specialist",
+        "build:dependent",
+        depends_on=[prerequisite.wo_id],
+    )
+    conductor.work_orders[prerequisite.wo_id] = prerequisite
+    conductor.work_orders[dependent.wo_id] = dependent
     with pytest.raises(PermissionError, match="dependencies are not verified"):
-        # A dependency must not be bypassed even if the work order ID is known.
-        blocked.state = WOState.CREATED
-        conductor.dispatch(blocked.wo_id)
+        conductor.dispatch(dependent.wo_id)
