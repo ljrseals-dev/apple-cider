@@ -1,4 +1,5 @@
 import pytest
+import subprocess
 
 from orchestration.northstar_runner import NorthstarExecutionEngine
 from orchestration.scope import Scope
@@ -45,3 +46,31 @@ def test_runner_rejects_unreviewed_project_mcp_config(tmp_path):
             workspace=str(workspace), state_db=str(tmp_path / "state.db"),
             adapter=FakeAdapter(), scope=scope, require_git=False,
         )
+
+
+def test_runner_pins_feature_branch_and_head(tmp_path):
+    workspace = tmp_path / "northstar"
+    workspace.mkdir()
+    subprocess.run(["git", "init", "-b", "feature/northstar-test", str(workspace)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(workspace), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(workspace), "config", "user.email", "test@example.invalid"], check=True)
+    (workspace / "README.md").write_text("baseline\n")
+    subprocess.run(["git", "-C", str(workspace), "add", "README.md"], check=True)
+    subprocess.run(["git", "-C", str(workspace), "commit", "-m", "baseline"], check=True, capture_output=True)
+    allowed = {"northstar_repository_architect", "review_falsifier", "review_attack_validator"}
+    scope = Scope(read_roots=[str(workspace)], allowed_specialists=allowed)
+    db = tmp_path / "state.db"
+    engine = NorthstarExecutionEngine(workspace=str(workspace), state_db=str(db),
+                                      adapter=FakeAdapter(), scope=scope, require_git=True)
+    engine.run(max_tasks=1, worker="git-test")
+    pinned = engine.store.get_context()
+    assert pinned["branch"] == "feature/northstar-test"
+    engine.close()
+
+    subprocess.run(["git", "-C", str(workspace), "commit", "--allow-empty", "-m", "unexpected head change"],
+                   check=True, capture_output=True)
+    restarted = NorthstarExecutionEngine(workspace=str(workspace), state_db=str(db),
+                                         adapter=FakeAdapter(), scope=scope, require_git=True)
+    with pytest.raises(PermissionError, match="HEAD changed"):
+        restarted.run(max_tasks=1, worker="git-test")
+    restarted.close()
