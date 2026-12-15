@@ -19,18 +19,20 @@ class WOState(str, Enum):
     REWORK_REQUIRED = "rework_required"
     VERIFIED = "verified"
     FALSIFIED = "falsified"
+    BLOCKED = "blocked"
 
 
 ALLOWED_TRANSITIONS: dict[WOState, set[WOState]] = {
     WOState.CREATED: {WOState.DISPATCHED},
     WOState.DISPATCHED: {WOState.IN_PROGRESS},
-    WOState.IN_PROGRESS: {WOState.DELIVERED, WOState.REWORK_REQUIRED},
+    WOState.IN_PROGRESS: {WOState.DELIVERED, WOState.REWORK_REQUIRED, WOState.BLOCKED},
     WOState.DELIVERED: {WOState.ACCEPTED, WOState.REJECTED},
-    WOState.ACCEPTED: {WOState.VERIFIED, WOState.FALSIFIED, WOState.REWORK_REQUIRED},
-    WOState.REJECTED: {WOState.REWORK_REQUIRED, WOState.FALSIFIED},
-    WOState.REWORK_REQUIRED: {WOState.DISPATCHED},
+    WOState.ACCEPTED: {WOState.VERIFIED, WOState.FALSIFIED, WOState.REWORK_REQUIRED, WOState.BLOCKED},
+    WOState.REJECTED: {WOState.REWORK_REQUIRED, WOState.FALSIFIED, WOState.BLOCKED},
+    WOState.REWORK_REQUIRED: {WOState.DISPATCHED, WOState.BLOCKED},
     WOState.VERIFIED: set(),
     WOState.FALSIFIED: set(),
+    WOState.BLOCKED: set(),
 }
 
 # Only these roles may transition ACCEPTED -> VERIFIED / FALSIFIED
