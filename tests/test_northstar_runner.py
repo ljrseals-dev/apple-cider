@@ -1,4 +1,5 @@
 import subprocess
+import time
 
 import pytest
 
@@ -90,3 +91,44 @@ def test_runner_rejects_state_database_inside_checkout(tmp_path):
             workspace=str(workspace), state_db=str(workspace / ".state.sqlite3"),
             adapter=FakeAdapter(), scope=scope, require_git=False,
         )
+
+def test_runner_renews_lease_during_long_specialist_dispatch(tmp_path):
+    from orchestration.execution_store import PersistentExecutionStore
+
+    workspace = tmp_path / "northstar"
+    workspace.mkdir()
+    db = tmp_path / "state.sqlite3"
+    allowed = {"northstar_repository_architect", "review_falsifier", "review_attack_validator"}
+    scope = Scope(read_roots=[str(workspace)], allowed_specialists=allowed)
+
+    class SlowAdapter:
+        observed_lease = None
+
+        def dispatch_specialist(self, specialist, work_order, workspace, dry_run=True):
+            time.sleep(3.6)
+            observer = PersistentExecutionStore(db)
+            try:
+                self.observed_lease = observer.get_task(work_order["wo_id"])["lease_until"]
+            finally:
+                observer.close()
+            return {"accepted": True, "summary": "lease heartbeat observed"}
+
+    adapter = SlowAdapter()
+    engine = NorthstarExecutionEngine(
+        workspace=str(workspace), state_db=str(db), adapter=adapter, scope=scope,
+        lease_seconds=10, require_git=False,
+    )
+    engine.sync_ready_tasks()
+    task = engine.store.claim_next("heartbeat-test", lease_seconds=10,
+                                   allowed_specialists=allowed)
+    assert task is not None
+    started = time.time()
+    result = engine._dispatch(
+        task["specialist"], {"wo_id": task["wo_id"]},
+        lease_task=task, worker="heartbeat-test",
+    )
+    assert result["accepted"] is True
+    assert adapter.observed_lease is not None
+    assert adapter.observed_lease > started + 10
+    engine.close()
+
