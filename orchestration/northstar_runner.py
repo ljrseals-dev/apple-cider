@@ -52,7 +52,8 @@ class NorthstarExecutionEngine:
             if any(dep is None or dep["state"] != "verified" for dep in dependencies):
                 continue
             get_specialist(spec.specialist)
-            self.scope.assert_specialist_allowed(spec.specialist)
+            if spec.specialist not in self.scope.allowed_specialists:
+                continue
             wo_id = f"wo-{uuid.uuid4().hex[:12]}"
             contract = self._contract(spec)
             created += int(self.store.enqueue(
@@ -74,7 +75,7 @@ class NorthstarExecutionEngine:
         self.store.recover_expired()
         for _ in range(max_tasks):
             self.sync_ready_tasks()
-            task = self.store.claim_next(worker, lease_seconds=self.lease_seconds)
+            task = self.store.claim_next(worker, lease_seconds=self.lease_seconds, allowed_specialists=self.scope.allowed_specialists)
             if task is None:
                 break
             completed.append(self._execute_claimed(task, worker))
