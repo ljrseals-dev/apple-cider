@@ -71,3 +71,13 @@ def test_allowed_path_checks_directory_and_glob():
     assert _is_allowed("game/character/CharacterRig.hpp", allowed)
     assert _is_allowed("tests/character_rig_test.cpp", allowed)
     assert not _is_allowed("src/unrelated.cpp", allowed)
+
+
+from orchestration.registry import get_specialist
+
+
+def test_character_rigging_specialist_is_registered():
+    specialist = get_specialist("character_rigging_specialist")
+
+    assert specialist.specialist_class == "game_character"
+    assert "skeleton_hierarchy" in specialist.capabilities
