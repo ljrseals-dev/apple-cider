@@ -35,6 +35,7 @@ class VerificationRunner:
         if len(attestations) != 2:
             raise ValueError("exactly two independent gate attestations are required")
         verdicts: dict[str, str] = {}
+        attestation_hashes: list[str] = []
         for attestation in attestations:
             statement = attestation.statement
             if statement.work_order_id != work_order_id:
@@ -42,6 +43,11 @@ class VerificationRunner:
             if not set(statement.evidence_hashes).issubset(set(artifact_hashes)):
                 raise ValueError("gate attestation evidence is not bound to this work order")
             self.gate_verifier.verify(attestation)
+            signed_record = statement.canonical_bytes() + b"\\n" + attestation.signature_hex.encode("ascii")
+            attestation_hashes.append(self.evidence.put(
+                signed_record, artifact_type="signed_gate_attestation",
+                source=statement.reviewer,
+            ))
             if statement.reviewer in verdicts:
                 raise ValueError("duplicate reviewer attestation")
             verdicts[statement.reviewer] = statement.verdict
@@ -59,7 +65,7 @@ class VerificationRunner:
         report = build_alignment_report(
             work_order_id=work_order_id,
             component_results=component_results,
-            evidence_hashes=artifact_hashes,
+            evidence_hashes=tuple(artifact_hashes) + tuple(attestation_hashes),
             gate_verdicts=verdicts,
             stackalign_result=alignment,
         )
