@@ -4,7 +4,7 @@
 
 The runner turns the Northstar task graph into durable, dependency-gated work orders. It stores task state, attempts, leases, append-only event records, specialist deliveries, review outputs, and SHA-256 evidence in SQLite. The database uses WAL and FULL synchronous mode on disk-backed databases.
 
-The runner never writes firmware, disks, EFI System Partitions, or boot variables. It must operate on an isolated Northstar checkout on a feature branch. It does not change `main`, push branches, or create/merge pull requests.
+The runner never writes firmware, disks, EFI System Partitions, or boot variables. It must operate on an isolated, initially clean Northstar Git checkout on a named feature branch. The first execution pins repository root, branch, and HEAD in the external state database; every specialist session is checked against that pin, and a branch or HEAD change halts the run. It does not change `main`, push branches, or create/merge pull requests.
 
 ## Modes
 
