@@ -15,7 +15,7 @@ from orchestration.scope import Scope
 def main() -> None:
     parser = argparse.ArgumentParser(prog="apple-cider-northstar")
     parser.add_argument("--workspace", required=True, help="Existing isolated Northstar checkout; use a feature branch")
-    parser.add_argument("--state-db", default=".apple-cider/northstar-state.sqlite3")
+    parser.add_argument("--state-db", default=str(Path.home() / ".local" / "state" / "apple-cider" / "northstar.sqlite3"))
     parser.add_argument("--execute", action="store_true", help="Explicitly run external Codex specialist sessions")
     parser.add_argument("--allow-specialist", action="append", default=[],
                         choices=sorted({s.specialist for s in TASKS} | {"review_falsifier", "review_attack_validator"}),
@@ -27,9 +27,9 @@ def main() -> None:
     workspace = Path(args.workspace).resolve(strict=True)
     if not workspace.is_dir():
         parser.error("--workspace must be an existing directory")
-    state_path = Path(args.state_db)
-    if not state_path.is_absolute():
-        state_path = workspace / state_path
+    state_path = Path(args.state_db).expanduser().resolve()
+    if state_path == workspace or workspace in state_path.parents:
+        parser.error("--state-db must be outside the target repository workspace")
     if args.max_tasks < 1 or args.max_tasks > 100:
         parser.error("--max-tasks must be between 1 and 100")
     if args.max_attempts < 1 or args.max_attempts > 10:
