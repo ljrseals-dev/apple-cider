@@ -6,6 +6,7 @@ import os
 import subprocess
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 
 @dataclass
@@ -20,6 +21,14 @@ class ResponsesProvider:
             raise ValueError("protocol must be 'responses'")
         if not self.base_url or not self.model:
             raise ValueError("a real provider base_url and model are required")
+        parsed = urlparse(self.base_url)
+        local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        if parsed.scheme != "https" and not local_http:
+            raise ValueError("provider URL must use HTTPS (HTTP is allowed only for loopback)")
+        if not parsed.netloc or parsed.query or parsed.fragment or any(ch in self.base_url for ch in ('"', "'", "\n", "\r", "\\")):
+            raise ValueError("provider base_url must be a clean API root URL")
+        if any(ch in self.model for ch in ("\n", "\r", '"')):
+            raise ValueError("model identifier contains invalid characters")
         if self.api_key_env != "APPLE_CIDER_MODEL_API_KEY":
             raise ValueError("only the documented Apple Cider API-key environment variable is accepted")
 
