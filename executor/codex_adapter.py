@@ -41,6 +41,21 @@ class CodexAdapter:
         # JSON string escaping is compatible with TOML basic strings.
         return json.dumps(value)
 
+    def build_config_toml(self, path: str) -> None:
+        """Write an explicit Codex provider config for managed deployments."""
+        content = (
+            "model = " + self._toml_string(self.provider.model) + "\\n"
+            "model_provider = \"apple_cider\"\\n\\n"
+            "[model_providers.apple_cider]\\n"
+            "name = \"Apple Cider Responses provider\"\\n"
+            "base_url = " + self._toml_string(self.provider.base_url) + "\\n"
+            "wire_api = \"responses\"\\n"
+        )
+        if self.provider.api_key_env:
+            content += "env_key = " + self._toml_string(self.provider.api_key_env) + "\\n"
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+
     def _provider_config(self) -> list[str]:
         if not self.provider.base_url or not self.provider.model:
             raise ValueError(
