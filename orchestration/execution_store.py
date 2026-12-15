@@ -231,7 +231,7 @@ class PersistentExecutionStore:
     def add_evidence(self, wo_id: str, attempt: int, kind: str, payload: bytes,
                      media_type: str = "application/json") -> dict[str, str]:
         sha = hashlib.sha256(payload).hexdigest()
-        scope_tag = hashlib.sha256(f"{wo_id}:{attempt}:{kind}".encode("utf-8")).hexdigest()[:8]
+        scope_tag = hashlib.sha256(f"{wo_id}:{attempt}:{kind}".encode()).hexdigest()[:8]
         evidence_id = f"ev-{sha[:16]}-{scope_tag}"
         self.conn.execute("INSERT OR IGNORE INTO evidence VALUES (?,?,?,?,?,?,?,?)",
                           (evidence_id, sha, wo_id, attempt, kind, media_type, sqlite3.Binary(payload), time.time()))
