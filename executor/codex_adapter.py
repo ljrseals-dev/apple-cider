@@ -89,7 +89,7 @@ class CodexAdapter:
             with tempfile.TemporaryDirectory(prefix="apple-cider-codex-home-") as codex_home:
                 isolated_env = dict(env)
                 isolated_env["CODEX_HOME"] = codex_home
-                proc = subprocess.run(cmd, capture_output=True, text=True, env=isolated_env,
+                proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, env=isolated_env,
                                       timeout=self.timeout, check=False)
         except subprocess.TimeoutExpired:
             return {"specialist": specialist, "error": f"Codex execution timed out after {self.timeout}s"}
