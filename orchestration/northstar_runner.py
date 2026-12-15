@@ -172,6 +172,10 @@ class NorthstarExecutionEngine:
 
     def _execute_claimed(self, task: dict[str, Any], worker: str) -> dict[str, Any]:
         spec = self.specs[task["stage"]]
+        self.trace.record("transition", task["wo_id"], spec.specialist, {
+            "from": "created_or_rework_required", "to": "in_progress",
+            "attempt": task["attempts"],
+        })
         envelope = {
             "wo_id": task["wo_id"],
             "stage": spec.stage,
@@ -301,9 +305,16 @@ class NorthstarExecutionEngine:
             )
             if delivery_record is None:
                 continue
-            delivery = json.loads(self.store.evidence_payload(delivery_record["evidence_id"]).decode("utf-8"))
+            delivery_bytes = self.store.evidence_payload(delivery_record["evidence_id"])
+            delivery = json.loads(delivery_bytes.decode("utf-8"))
+            indexed = self.evidence_store.ingest(
+                delivery_bytes, "northstar", "specialist_delivery",
+                f"sqlite://{delivery_record['evidence_id']}",
+            )
+            delivery["evidence_refs"] = [indexed.evidence_id]
             evidence_ref = {"evidence_id": delivery_record["evidence_id"], "sha256": delivery_record["sha256"]}
             reviews = self._run_reviews(task, spec, delivery, evidence_ref, missing)
+            self._persist_trace(task["wo_id"], task["attempts"])
             resumed.append({"wo_id": task["wo_id"], "stage": task["stage"],
                             "state": self.store.get_task(task["wo_id"])["state"], "reviews": reviews})
         return resumed
