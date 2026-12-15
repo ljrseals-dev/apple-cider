@@ -39,6 +39,8 @@ class VerificationRunner:
             statement = attestation.statement
             if statement.work_order_id != work_order_id:
                 raise ValueError("gate attestation belongs to another work order")
+            if not set(statement.evidence_hashes).issubset(set(artifact_hashes)):
+                raise ValueError("gate attestation evidence is not bound to this work order")
             self.gate_verifier.verify(attestation)
             if statement.reviewer in verdicts:
                 raise ValueError("duplicate reviewer attestation")
