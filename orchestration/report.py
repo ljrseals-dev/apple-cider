@@ -28,7 +28,13 @@ def build_alignment_report(
         "review_falsifier", "review_attack_validator"
     ))
     align_complete = stackalign_result is not None and stackalign_result.get("complete") is True
-    verified = gates_complete and align_complete and len(evidence_hashes) > 0
+    associations_complete = all(
+        item["association"] != "cannot_verify" for item in matrix
+    )
+    verified = (
+        gates_complete and align_complete and associations_complete
+        and len(evidence_hashes) > 0
+    )
     return {
         "work_order_id": work_order_id, "verified": verified,
         "status": "VERIFIED" if verified else "UNVERIFIED",
@@ -36,6 +42,7 @@ def build_alignment_report(
             reason for condition, reason in (
                 (not gates_complete, "both authenticated independent gates have not passed"),
                 (not align_complete, "complete StackAlign comparison is unavailable"),
+                (not associations_complete, "one or more component associations remain unverified"),
                 (not evidence_hashes, "no content-addressed evidence supplied"),
             ) if condition
         ],
