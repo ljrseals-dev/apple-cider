@@ -121,6 +121,24 @@ class Conductor:
         self.work_orders[wo.wo_id] = wo
         return wo
 
+    def issue_typed_work_order(
+        self,
+        specialist: str,
+        stage: str,
+        depends_on: list[str],
+        reason: str,
+    ) -> WorkOrder:
+        """Issue one deterministic typed work order for an external persistent scheduler."""
+        get_specialist(specialist)
+        wo = WorkOrder.create(
+            specialist=specialist,
+            research_stage=stage,
+            depends_on=depends_on,
+            issue_reason=reason,
+        )
+        self.work_orders[wo.wo_id] = wo
+        return wo
+
     def dispatch(self, wo_id: str) -> WorkOrder:
         wo = self.work_orders[wo_id]
         self.scope.assert_specialist_allowed(wo.specialist)
