@@ -81,3 +81,13 @@ def test_character_rigging_specialist_is_registered():
 
     assert specialist.specialist_class == "game_character"
     assert "skeleton_hierarchy" in specialist.capabilities
+
+
+def test_load_work_order_rejects_parent_traversal_scope(tmp_path):
+    value = _work_order()
+    value["allowed_paths"] = ["../outside/"]
+    path = tmp_path / "work-order.json"
+    path.write_text(json.dumps(value), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="repository-relative"):
+        load_work_order(path)
