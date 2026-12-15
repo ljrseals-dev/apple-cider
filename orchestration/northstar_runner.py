@@ -12,7 +12,6 @@ import os
 import socket
 import subprocess
 import threading
-import time
 import tomllib
 from pathlib import Path
 from trace.expert_trace import ExpertTrace
