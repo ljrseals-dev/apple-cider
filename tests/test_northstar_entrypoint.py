@@ -105,6 +105,8 @@ def test_dry_run_calls_team_without_execution(tmp_path, monkeypatch):
     assert result["patch_applied"] is False
     assert result["commit_created"] is False
     assert result["merge_performed"] is False
+    assert set(result["evidence_sha256"]) == {"research", "builder", "critic"}
+    assert all(len(value) == 64 for value in result["evidence_sha256"].values())
 
 
 def test_default_goal_preserves_target_boundaries():
