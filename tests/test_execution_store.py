@@ -1,3 +1,24 @@
+def test_lease_renewal_requires_current_owner_and_in_progress_state(tmp_path):
+    import time
+
+    from orchestration.execution_store import PersistentExecutionStore
+
+    store = PersistentExecutionStore(tmp_path / "lease.sqlite3")
+    store.enqueue(
+        wo_id="wo-lease", stage="stage-lease", specialist="northstar_repository_architect",
+        objective="test lease", contract={"objective": "test lease"},
+        depends_on=[], max_attempts=2,
+    )
+    claimed = store.claim_next("worker-a", lease_seconds=10)
+    assert claimed is not None
+    now = time.time()
+    assert store.renew_lease("wo-lease", "worker-a", lease_seconds=30, now=now)
+    row = store.get_task("wo-lease")
+    assert row["lease_until"] >= now + 29
+    assert not store.renew_lease("wo-lease", "worker-b", lease_seconds=30, now=now)
+    store.close()
+
+
 import sqlite3
 
 import pytest
