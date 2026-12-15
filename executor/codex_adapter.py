@@ -28,7 +28,7 @@ class ResponsesProvider:
         local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
         if parsed.scheme != "https" and not local_http:
             raise ValueError("provider URL must use HTTPS (HTTP is allowed only for loopback)")
-        if not parsed.netloc or parsed.query or parsed.fragment or any(ch in self.base_url for ch in ('"', "'", "\n", "\r", "\\")):
+        if not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment or any(ch in self.base_url for ch in ('"', "'", "\n", "\r", "\\")):
             raise ValueError("provider base_url must be a clean API root URL")
         if parsed.hostname in {"example.com", "api.example.com"}:
             raise ValueError("placeholder provider endpoints are forbidden")
