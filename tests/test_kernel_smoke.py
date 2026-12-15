@@ -11,7 +11,7 @@ def test_kernel_dry_run():
     scope = Scope(lab_hosts=["127.0.0.1"], read_roots=["/tmp"])
     evidence = EvidenceStore()
     trace = ExpertTrace("task-smoke")
-    provider = ResponsesProvider(base_url="https://example.com", model="test")
+    provider = ResponsesProvider(base_url="https://api.openai.com/v1", model="gpt-4.1")
     adapter = CodexAdapter(provider)
     kernel = AppleCiderKernel(scope, evidence, trace, adapter)
 
