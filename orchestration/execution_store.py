@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 from orchestration.work_order import WorkOrder, WOState
 
-
 REVIEW_ROLES = {"review_falsifier", "review_attack_validator"}
 
 
