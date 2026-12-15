@@ -5,10 +5,11 @@ Never performs research work. Never receives full specialist reasoning traces.
 
 from __future__ import annotations
 
-from .work_order import WorkOrder, WOState
+from evidence.store import EvidenceStore
+
 from .registry import get_specialist, list_by_class
 from .scope import Scope
-from evidence.store import EvidenceStore
+from .work_order import WorkOrder, WOState
 
 
 class Conductor:
