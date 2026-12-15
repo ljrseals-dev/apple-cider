@@ -24,6 +24,25 @@ pip install -e ".[dev]"
 pytest -q
 ```
 
+## Model runner (Codex-style, in-repo)
+
+`apple-cider-run` runs one agent session without the external `codex` binary: it calls a Responses-API
+model, executes its tool calls (`list_dir`, `read_file`, `write_file`, `run_command`) in a sandbox, and records
+`expert-trace/v1` events and content-addressed evidence.
+
+```bash
+export APPLE_CIDER_MODEL_API_KEY=...
+apple-cider-run "add a README section" --config config/plumb.json --workspace ./proj      # exec OFF
+apple-cider-run "run the tests" --config config/plumb.json --workspace ./proj --allow-exec --allow-executable python3
+```
+
+`executor/runner_adapter.py` (`RunnerAdapter`) is a drop-in for `CodexAdapter` in `AppleCiderKernel`.
+Safety: writes only inside the workspace; reads also in `research.read_roots` (symlink-resolved); no shell;
+scrubbed environment (API key never reaches commands); timeouts, output caps, turn/tool/wall-clock limits;
+https required (http only on loopback); Watchtower observes but never enforces. **This is policy, not OS
+isolation** — a permitted command can still touch anything the user can; use a container/VM for that.
+Status: tested offline with a scripted provider and a loopback HTTP server; NOT tested against a live provider.
+
 ## Layout
 
 ```
