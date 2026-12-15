@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 import time
 from pathlib import Path
@@ -20,7 +21,12 @@ class PersistentExecutionStore:
     def __init__(self, path: str | Path, *, busy_timeout_ms: int = 10000) -> None:
         self.path = str(path)
         if self.path != ":memory:":
-            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+            db_path = Path(self.path)
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            if not db_path.exists():
+                fd = os.open(db_path, os.O_CREAT | os.O_RDWR, 0o600)
+                os.close(fd)
+            os.chmod(db_path, 0o600)
         self.conn = sqlite3.connect(self.path, timeout=busy_timeout_ms / 1000, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute(f"PRAGMA busy_timeout={int(busy_timeout_ms)}")
