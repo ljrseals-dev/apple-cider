@@ -67,6 +67,58 @@ class WorkOrder:
             issue_reason=issue_reason,
         )
 
+    def to_dict(self) -> dict:
+
+    def to_dict(self) -> dict:
+        """Return a JSON-compatible snapshot suitable for durable storage."""
+        return {
+            "wo_id": self.wo_id,
+            "specialist": self.specialist,
+            "research_stage": self.research_stage,
+            "depends_on": list(self.depends_on),
+            "evidence_refs": list(self.evidence_refs),
+            "state": self.state.value,
+            "rework_count": self.rework_count,
+            "created_at": self.created_at,
+            "rejection_reason": self.rejection_reason,
+            "falsification": dict(self.falsification),
+            "issue_reason": self.issue_reason,
+        }
+
+    @classmethod
+    def from_dict(cls, value: dict) -> "WorkOrder":
+        """Restore a work order from a validated JSON-compatible snapshot."""
+        required = {
+            "wo_id", "specialist", "research_stage", "depends_on",
+            "evidence_refs", "state", "rework_count", "created_at",
+            "rejection_reason", "falsification", "issue_reason",
+        }
+        if not isinstance(value, dict) or set(value) != required:
+            raise ValueError("invalid work-order snapshot fields")
+        if not isinstance(value["depends_on"], list) or not all(
+            isinstance(item, str) for item in value["depends_on"]
+        ):
+            raise ValueError("depends_on must be a list of strings")
+        if not isinstance(value["evidence_refs"], list) or not all(
+            isinstance(item, str) for item in value["evidence_refs"]
+        ):
+            raise ValueError("evidence_refs must be a list of strings")
+        if not isinstance(value["falsification"], dict):
+            raise ValueError("falsification must be an object")
+        return cls(
+            wo_id=value["wo_id"],
+            specialist=value["specialist"],
+            research_stage=value["research_stage"],
+            depends_on=list(value["depends_on"]),
+            evidence_refs=list(value["evidence_refs"]),
+            state=WOState(value["state"]),
+            rework_count=int(value["rework_count"]),
+            created_at=float(value["created_at"]),
+            rejection_reason=value["rejection_reason"],
+            falsification=dict(value["falsification"]),
+            issue_reason=value["issue_reason"],
+        )
+
     def transition(
         self,
         target: WOState,
