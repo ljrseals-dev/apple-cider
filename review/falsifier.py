@@ -7,6 +7,7 @@ Neither path contains vulnerability techniques; both are structural / evidence g
 
 from __future__ import annotations
 
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from orchestration.work_order import WorkOrder
@@ -87,11 +88,14 @@ class ReviewAttackValidator:
         files = delivery.get("files_changed", [])
         well_formed = isinstance(files, list) and all(isinstance(path, str) for path in files)
         def in_scope(path: str) -> bool:
-            from pathlib import PurePosixPath
             candidate = PurePosixPath(path)
             if candidate.is_absolute() or ".." in candidate.parts or "\\" in path:
                 return False
             normalized = candidate.as_posix()
+            workspace = Path(str(scope.get("workspace", ""))).resolve()
+            resolved = (workspace / normalized).resolve()
+            if resolved != workspace and workspace not in resolved.parents:
+                return False
             for allowed in allowed_paths:
                 root = allowed.rstrip("/")
                 if normalized == root or normalized.startswith(root + "/"):
