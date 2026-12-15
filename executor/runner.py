@@ -45,7 +45,7 @@ def load_work_order(path: str | Path) -> dict[str, Any]:
         if not all(isinstance(item, str) and item.strip() for item in value[key]):
             raise ValueError(f"work order field {key!r} must contain non-empty strings")
     for pattern in value["allowed_paths"]:
-        path_pattern = PurePosixPath(pattern.replace("\\\\", "/"))
+        path_pattern = PurePosixPath(pattern.replace(chr(92), "/"))
         if path_pattern.is_absolute() or ".." in path_pattern.parts:
             raise ValueError("allowed_paths entries must stay inside the repository")
     get_specialist(value["specialist"])
