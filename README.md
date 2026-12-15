@@ -90,10 +90,12 @@ apple-cider-northstar --workspace ../Northstar --execute
 ```
 
 The default task runs only the NORTHSTAR host build commands `make clean`,
-`make all`, and `make test`. It forbids firmware, ESP, disk, boot configuration,
-upstream PureDarwin/xnu-loader, and unsupported target claims. Live Coding-agent
-execution still requires a disposable container/VM: the runner's command policy
-is not an OS sandbox. See `docs/NORTHSTAR_BUILD_RUNNER.md`.
+`make all`, and `make test`. Its task prompt instructs agents to avoid firmware,
+ESP, disk, boot configuration, upstream PureDarwin/xnu-loader, and unsupported
+target claims; these instructions are not OS-enforced. Live Coding-agent execution
+still requires a disposable container/VM: the runner's command policy is not an
+OS sandbox. Captured role-result envelopes receive SHA-256 hashes. See
+`docs/NORTHSTAR_BUILD_RUNNER.md`.
 
 ## Layout
 
