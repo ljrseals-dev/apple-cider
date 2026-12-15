@@ -1,4 +1,5 @@
 """Tests for the Coding-agent subprocess bridge; no model or cma binary required."""
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -21,9 +22,7 @@ def test_builder_launch_uses_isolated_worktree_and_no_shell(tmp_path, monkeypatc
     adapter = CodingAgentAdapter(CodingAgentConfig(binary="/bin/true"))
     monkeypatch.setattr(
         "executor.coding_agent_adapter.subprocess.run",
-        lambda command, **kwargs: (
-            assert_command(command, kwargs)
-        ),
+        lambda command, **kwargs: assert_command(command, kwargs),
     )
     result = adapter.dispatch_agent("builder", "implement feature", str(tmp_path))
     assert result["accepted"] is True
@@ -39,9 +38,26 @@ def assert_command(command, kwargs):
     assert kwargs["check"] is False
     return SimpleNamespace(
         returncode=0,
-        stdout=f"isolated attempt: worktree={Path(kwargs['cwd']) / 'agent-worktree'} branch=cma/run-test\nEVIDENCE",
+        stdout=f"isolated attempt: worktree={Path(kwargs['cwd']) / 'agent-worktree'} branch=cma/run-test\\nEVIDENCE",
         stderr="",
     )
+
+
+def test_provider_secrets_are_not_passed_to_runner_or_shell(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "must-not-leak")
+    monkeypatch.setenv("CMA_LOCAL_KEY", "must-not-leak-either")
+    monkeypatch.setenv("CMA_LOCAL_MODEL", "test-model")
+    captured = {}
+    def fake(command, **kwargs):
+        captured.update(kwargs["env"])
+        return SimpleNamespace(returncode=0, stdout="EVIDENCE", stderr="")
+    monkeypatch.setattr("executor.coding_agent_adapter.subprocess.run", fake)
+    adapter = CodingAgentAdapter(CodingAgentConfig(binary="/bin/true"))
+    result = adapter.dispatch_agent("research", "inspect", str(tmp_path))
+    assert result["accepted"] is True
+    assert "ANTHROPIC_API_KEY" not in captured
+    assert "CMA_LOCAL_KEY" not in captured
+    assert captured["CMA_LOCAL_MODEL"] == "test-model"
 
 
 def test_critic_cannot_request_builder_isolation(tmp_path):
@@ -69,4 +85,4 @@ def test_run_team_orders_critic_after_builder(tmp_path, monkeypatch):
     assert result["builder"]["accepted"]
     assert result["critic"]["accepted"]
     assert ("critic", str(tmp_path / "wt")) in calls
-    assert calls.index(("critic", str(tmp_path / "wt"))) > calls.index(("builder", str(tmp_path)))
+    assert calls.index(("critic", str(tmp_path / "wt")))>calls.index(("builder", str(tmp_path)))
