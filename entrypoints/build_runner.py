@@ -101,6 +101,11 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "verified": False,
         "next_gate": "independent falsification and blind replay",
     }
+    if args.execute and not args.allow_model_egress:
+        raise RuntimeError(
+            "Codex may transmit inspected repository content to its configured model; "
+            "pass --allow-model-egress only after approving that data flow"
+        )
     if not args.execute:
         result["note"] = "Planning only. Pass --execute to invoke Codex in read-only sandbox."
         state_store.close()
@@ -192,6 +197,7 @@ def main() -> int:
     parser.add_argument("--evidence-dir", default=".apple-cider/evidence")
     parser.add_argument("--timeout", type=int, default=1800)
     parser.add_argument("--execute", action="store_true", help="invoke Codex; otherwise plan only")
+    parser.add_argument("--allow-model-egress", action="store_true", help="explicitly approve sending inspected content to the configured Codex model")
     args = parser.parse_args()
     try:
         print(json.dumps(run(args), indent=2, sort_keys=True))
