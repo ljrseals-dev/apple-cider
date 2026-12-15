@@ -1,4 +1,3 @@
-import json
 import subprocess
 
 from executor.codex_adapter import CodexAdapter, ResponsesProvider
@@ -38,5 +37,5 @@ def test_build_config_toml_is_multiline_and_secret_free(tmp_path):
     adapter.build_config_toml(str(path))
     content = path.read_text()
     assert "\\n" not in content
-    assert "model_provider = \\"apple_cider\\"" in content
-    assert "env_key = \\"APPLE_CIDER_MODEL_API_KEY\\"" in content
+    assert 'model_provider = "apple_cider"' in content
+    assert 'env_key = "APPLE_CIDER_MODEL_API_KEY"' in content
