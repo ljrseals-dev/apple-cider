@@ -235,7 +235,18 @@ class PersistentExecutionStore:
         evidence_id = f"ev-{sha[:16]}-{scope_tag}"
         self.conn.execute("INSERT OR IGNORE INTO evidence VALUES (?,?,?,?,?,?,?,?)",
                           (evidence_id, sha, wo_id, attempt, kind, media_type, sqlite3.Binary(payload), time.time()))
-        return {"evidence_id": evidence_id, "sha256": sha}
+        stored = self.conn.execute(
+            "SELECT evidence_id FROM evidence WHERE evidence_id=?", (evidence_id,)
+        ).fetchone()
+        if stored is None:
+            # Compatibility with an earlier schema that uniquely indexed sha256.
+            stored = self.conn.execute(
+                "SELECT evidence_id FROM evidence WHERE sha256=? ORDER BY created_at LIMIT 1",
+                (sha,),
+            ).fetchone()
+        if stored is None:
+            raise RuntimeError("evidence insert was ignored without a retrievable content hash")
+        return {"evidence_id": stored[0], "sha256": sha}
 
     def record_delivery(self, wo_id: str, worker: str, payload: bytes, *, accepted: bool,
                         error: str | None = None) -> dict[str, str]:
