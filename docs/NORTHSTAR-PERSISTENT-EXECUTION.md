@@ -14,7 +14,7 @@ Planning is the default and does not invoke Codex:
 apple-cider-northstar --workspace /absolute/path/to/Northstar
 ```
 
-This creates the initial baseline work order in `.apple-cider/northstar-state.sqlite3` and prints the persisted state.
+This creates the initial baseline work order in `~/.local/state/apple-cider/northstar.sqlite3` and prints the persisted state. The state database is outside the target checkout so specialist sessions cannot overwrite their own execution ledger.
 
 Execution requires an explicit opt-in, a configured Responses API provider, both independent reviewer roles, and an explicit allow-list for at least one engineering specialist:
 
