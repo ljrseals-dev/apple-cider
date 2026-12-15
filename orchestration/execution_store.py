@@ -259,20 +259,28 @@ class PersistentExecutionStore:
             evidence_refs = json.loads(refs) + [ev["evidence_id"]]
             if accepted:
                 wo.transition(WOState.ACCEPTED, actor_role="conductor")
+                self._event(wo_id, "conductor", "transition", {
+                    "from": WOState.DELIVERED.value, "to": WOState.ACCEPTED.value,
+                })
                 last_error = None
             else:
                 wo.transition(WOState.REJECTED, actor_role="conductor")
+                self._event(wo_id, "conductor", "transition", {
+                    "from": WOState.DELIVERED.value, "to": WOState.REJECTED.value,
+                })
                 target = WOState.BLOCKED if row[1] >= row[2] else WOState.REWORK_REQUIRED
                 wo.transition(target, actor_role="conductor", reason=error or "delivery rejected")
+                self._event(wo_id, "conductor", "transition", {
+                    "from": WOState.REJECTED.value, "to": wo.state.value,
+                    "reason": error or "delivery rejected",
+                })
                 last_error = error or "specialist rejected delivery"
             self.conn.execute(
                 "UPDATE tasks SET state=?,lease_owner=NULL,lease_until=NULL,evidence_refs_json=?,last_error=?,updated_at=? WHERE wo_id=?",
                 (wo.state.value, json.dumps(evidence_refs), last_error, time.time(), wo_id),
             )
-            self._event(wo_id, "conductor", "transition", {
-                "from": WOState.DELIVERED.value,
-                "to": WOState.ACCEPTED.value if accepted else wo.state.value,
-                "evidence": ev, "error": last_error,
+            self._event(wo_id, "conductor", "delivery_evidence", {
+                "state": wo.state.value, "evidence": ev, "error": last_error,
             })
             self.conn.execute("COMMIT")
             return ev
