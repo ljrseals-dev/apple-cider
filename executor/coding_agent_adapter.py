@@ -18,7 +18,6 @@ from typing import Any
 @dataclass(frozen=True)
 class CodingAgentConfig:
     binary: str = "cma"
-    backend: str = "local"
     model: str | None = None
     local_url: str | None = None
     timeout_seconds: int = 1800
@@ -41,15 +40,19 @@ _ROLE_MODES = {
     "mentor": "training",
     "training": "training",
 }
-_ATTEMPT = re.compile(r"isolated attempt: worktree=(.+?) branch=(\S+)")
+_ATTEMPT = re.compile(r"isolated attempt: worktree=(.+?) branch=(\\S+)")
+# Do not pass API keys or the caller's full environment to cma. Coding-agent's
+# run_command tool inherits the cma process environment, so provider secrets
+# would otherwise become readable by model-issued shell commands.
+_SAFE_ENV = ("PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "LC_CTYPE",
+             "CMA_LOCAL_BASE", "CMA_LOCAL_MODEL", "CMA_MAX_TOKENS")
 
 
 class CodingAgentAdapter:
-    """Launch Coding-agent roles as bounded subprocesses.
+    """Launch bounded Coding-agent role subprocesses with a scrubbed environment.
 
-    Builder runs use Coding-agent's own throwaway git worktree by default.
-    Critic and Research modes are read-only according to Coding-agent's mode
-    policy. No shell is used to construct or execute the command.
+    Builder runs use Coding-agent's throwaway Git worktree by default. Critic
+    and Research are read-only according to Coding-agent's own mode policy.
     """
 
     def __init__(self, config: CodingAgentConfig | None = None):
@@ -64,6 +67,14 @@ class CodingAgentAdapter:
         if path.is_file() and os.access(path, os.X_OK):
             return str(path.resolve())
         raise FileNotFoundError(f"Coding-agent executable not found: {candidate}")
+
+    def _child_environment(self) -> dict[str, str]:
+        env = {key: os.environ[key] for key in _SAFE_ENV if key in os.environ}
+        if self.config.local_url:
+            env["CMA_LOCAL_BASE"] = self.config.local_url
+        if self.config.model:
+            env["CMA_LOCAL_MODEL"] = self.config.model
+        return env
 
     def dispatch_agent(
         self,
@@ -83,7 +94,6 @@ class CodingAgentAdapter:
         root = Path(workspace).expanduser().resolve()
         if not root.is_dir():
             raise ValueError(f"workspace is not a directory: {root}")
-
         use_isolation = (
             self.config.isolate_builder if isolate is None and mode == "builder"
             else bool(isolate) if isolate is not None else False
@@ -92,15 +102,9 @@ class CodingAgentAdapter:
             raise ValueError("git worktree isolation is supported only for Builder mode")
 
         base = {
-            "role": role,
-            "mode": mode,
-            "workspace": str(root),
-            "accepted": False,
-            "exit_code": None,
-            "worktree": None,
-            "branch": None,
-            "stdout": "",
-            "stderr": "",
+            "role": role, "mode": mode, "workspace": str(root),
+            "accepted": False, "exit_code": None, "worktree": None,
+            "branch": None, "stdout": "", "stderr": "",
         }
         if dry_run:
             return {**base, "stop_reason": "dry_run", "note": "no Coding-agent process launched"}
@@ -109,11 +113,11 @@ class CodingAgentAdapter:
             self._binary(), "run", "--mode", mode, "--task", task,
             "--workdir", str(root), "--max-steps", str(self.config.max_steps),
             "--agents", self.config.agents_dir, "--skills", self.config.skills_dir,
-            "--backend", self.config.backend,
+            "--backend", "local",
         ]
         if self.config.model:
             command.extend(["--model", self.config.model])
-        if self.config.local_url and self.config.backend == "local":
+        if self.config.local_url:
             command.extend(["--local-url", self.config.local_url])
         if use_isolation:
             command.append("--isolate")
@@ -121,18 +125,13 @@ class CodingAgentAdapter:
         timeout = timeout_seconds or self.config.timeout_seconds
         try:
             proc = subprocess.run(
-                command,
-                cwd=str(root),
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
-                shell=False,
+                command, cwd=str(root), capture_output=True, text=True,
+                timeout=timeout, check=False, shell=False,
+                env=self._child_environment(),
             )
         except subprocess.TimeoutExpired as exc:
             return {
-                **base,
-                "stop_reason": "timeout",
+                **base, "stop_reason": "timeout",
                 "rejection_reason": f"Coding-agent timed out after {timeout}s",
                 "stdout": (exc.stdout or "")[-12000:] if isinstance(exc.stdout, str) else "",
                 "stderr": (exc.stderr or "")[-4000:] if isinstance(exc.stderr, str) else "",
@@ -144,46 +143,37 @@ class CodingAgentAdapter:
         branch = match.group(2) if match else None
         accepted = proc.returncode == 0 and "BLOCKED:" not in stdout
         return {
-            **base,
-            "accepted": accepted,
-            "exit_code": proc.returncode,
+            **base, "accepted": accepted, "exit_code": proc.returncode,
             "stop_reason": "completed" if accepted else "runner_failed",
             "rejection_reason": None if accepted else f"Coding-agent exited {proc.returncode}",
-            "worktree": worktree,
-            "branch": branch,
-            "stdout": stdout,
-            "stderr": stderr,
+            "worktree": worktree, "branch": branch,
+            "stdout": stdout, "stderr": stderr,
         }
 
     def run_team(self, goal: str, workspace: str, *, dry_run: bool = False) -> dict[str, Any]:
-        """Run Research and Builder concurrently, then Critic on Builder's worktree.
-
-        Critic is deliberately not run against the original checkout: it must
-        inspect the exact isolated tree produced by Builder.
-        """
+        """Run Research and Builder concurrently, then Critic on Builder's worktree."""
         if not isinstance(goal, str) or not goal.strip():
             raise ValueError("goal must be a non-empty string")
         root = str(Path(workspace).expanduser().resolve())
         with ThreadPoolExecutor(max_workers=2) as pool:
             research_future = pool.submit(
                 self.dispatch_agent, "research",
-                "Research this goal without modifying files. Gather relevant repository "
-                "facts and report uncertainties.\nGoal: " + goal,
+                "Research this goal without modifying files. Gather repository facts "
+                "and report uncertainties.\\nGoal: " + goal,
                 root, dry_run=dry_run,
             )
             builder_future = pool.submit(
                 self.dispatch_agent, "builder",
-                "Implement the requested goal in this repository. Read before modifying, "
-                "make a small verified change, and run relevant tests. Do not commit.\nGoal: " + goal,
+                "Implement this goal. Read before modifying, make a small verified change, "
+                "run relevant tests, and do not commit.\\nGoal: " + goal,
                 root, dry_run=dry_run,
             )
             research = research_future.result()
             builder = builder_future.result()
 
-        critic: dict[str, Any]
         if dry_run:
             critic = self.dispatch_agent(
-                "critic", "Independently review the Builder's proposed changes and test evidence.",
+                "critic", "Independently review the Builder's changes and test evidence.",
                 root, dry_run=True,
             )
         elif builder.get("accepted") and builder.get("worktree"):
@@ -191,8 +181,7 @@ class CodingAgentAdapter:
                 "critic",
                 "Independently inspect the Builder's changes in this isolated worktree. "
                 "Read the diff, rerun relevant tests, and report evidence-backed findings only.",
-                builder["worktree"],
-                dry_run=False,
+                builder["worktree"], dry_run=False,
             )
         else:
             critic = {
