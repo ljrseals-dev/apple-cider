@@ -64,6 +64,11 @@ def validate_delivery(value: Any) -> dict[str, Any]:
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
+    if args.execute and not args.allow_model_egress:
+        raise RuntimeError(
+            "Codex may transmit inspected repository content to its configured model; "
+            "pass --allow-model-egress only after approving that data flow"
+        )
     workspace = Path(args.target_workspace).expanduser().resolve()
     target = validate_target(workspace, args.target_branch, args.expected_head)
     state_dir = Path(args.state_dir).expanduser().resolve()
@@ -101,11 +106,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "verified": False,
         "next_gate": "independent falsification and blind replay",
     }
-    if args.execute and not args.allow_model_egress:
-        raise RuntimeError(
-            "Codex may transmit inspected repository content to its configured model; "
-            "pass --allow-model-egress only after approving that data flow"
-        )
     if not args.execute:
         result["note"] = "Planning only. Pass --execute to invoke Codex in read-only sandbox."
         state_store.close()
