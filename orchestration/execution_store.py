@@ -83,6 +83,18 @@ class PersistentExecutionStore:
         );
         CREATE INDEX IF NOT EXISTS tasks_state_idx ON tasks(state, created_at);
         CREATE INDEX IF NOT EXISTS events_task_idx ON events(wo_id, event_id);
+        CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events
+          BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+        CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events
+          BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+        CREATE TRIGGER IF NOT EXISTS evidence_no_update BEFORE UPDATE ON evidence
+          BEGIN SELECT RAISE(ABORT, 'evidence is append-only'); END;
+        CREATE TRIGGER IF NOT EXISTS evidence_no_delete BEFORE DELETE ON evidence
+          BEGIN SELECT RAISE(ABORT, 'evidence is append-only'); END;
+        CREATE TRIGGER IF NOT EXISTS reviews_no_update BEFORE UPDATE ON reviews
+          BEGIN SELECT RAISE(ABORT, 'reviews are append-only'); END;
+        CREATE TRIGGER IF NOT EXISTS reviews_no_delete BEFORE DELETE ON reviews
+          BEGIN SELECT RAISE(ABORT, 'reviews are append-only'); END;
         """)
 
     def close(self) -> None:
@@ -207,7 +219,7 @@ class PersistentExecutionStore:
             if row is None or row[0] != "accepted":
                 raise ValueError("review requires an accepted specialist delivery")
             ev = self.add_evidence(wo_id, row[1], f"{role}_review", payload)
-            self.conn.execute("INSERT OR REPLACE INTO reviews VALUES (?,?,?,?,?,?)",
+            self.conn.execute("INSERT INTO reviews VALUES (?,?,?,?,?,?)",
                               (wo_id, row[1], role, verdict, ev["evidence_id"], time.time()))
             reviews = self.conn.execute("SELECT role,verdict FROM reviews WHERE wo_id=? AND attempt=?", (wo_id, row[1])).fetchall()
             verdicts = {x["role"]: x["verdict"] for x in reviews}
