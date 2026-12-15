@@ -20,7 +20,7 @@ from executor.codex_adapter import CodexAdapter
 from evidence.store import EvidenceStore
 from orchestration.conductor import Conductor
 from orchestration.execution_store import PersistentExecutionStore
-from orchestration.northstar import TASKS, NorthstarTaskSpec
+from orchestration.northstar import NorthstarPlanner, NorthstarTaskSpec
 from orchestration.registry import get_specialist
 from orchestration.scope import Scope
 from orchestration.work_order import WorkOrder, WOState
@@ -52,7 +52,8 @@ class NorthstarExecutionEngine:
         self.trace = ExpertTrace(trace_id)
         self.review_falsifier = ReviewFalsifier()
         self.review_attack_validator = ReviewAttackValidator()
-        self.specs = {spec.stage: spec for spec in TASKS}
+        self.planner = NorthstarPlanner()
+        self.specs = self.planner.spec_by_stage
 
     def _validate_git_workspace(self) -> None:
         def git(*args: str) -> str:
@@ -102,7 +103,7 @@ class NorthstarExecutionEngine:
     def sync_ready_tasks(self, *, require_authorization: bool = True) -> int:
         """Persist dependency-ready task contracts; never creates dependent work early."""
         created = 0
-        for spec in TASKS:
+        for spec in self.specs.values():
             if self.store.task_for_stage(spec.stage):
                 continue
             dependencies = [self.store.task_for_stage(stage) for stage in spec.depends_on]
