@@ -21,7 +21,7 @@ def test_runner_resumes_missing_reviewer_after_restart(tmp_path):
     engine.store.record_review(task["wo_id"], "review_falsifier", "PASS", b'{"verdict":"PASS"}')
     engine.close()
 
-    restarted = NorthstarExecutionEngine(workspace=str(workspace), state_db=str(db), adapter=ResumeAdapter(), scope=scope)
+    restarted = NorthstarExecutionEngine(workspace=str(workspace), state_db=str(db), adapter=ResumeAdapter(), scope=scope, require_git=False)
     result = restarted.run(max_tasks=1, worker="restart-worker")
     assert len(result["resumed_reviews"]) == 1
     assert result["resumed_reviews"][0]["state"] == "verified"
