@@ -54,7 +54,7 @@ def main() -> None:
     )
     engine = NorthstarExecutionEngine(
         workspace=str(workspace), state_db=str(state_path),
-        adapter=CodexAdapter(provider), scope=scope, max_attempts=args.max_attempts,
+        adapter=CodexAdapter(provider), scope=scope, max_attempts=args.max_attempts, require_git=args.execute,
     )
     try:
         if args.execute:
