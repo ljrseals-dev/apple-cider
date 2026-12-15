@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 
@@ -27,5 +28,9 @@ class Scope:
     def assert_read_root_allowed(self, path: str) -> None:
         if not self.read_roots:
             return
-        if not any(path.startswith(root) for root in self.read_roots):
+        real = os.path.realpath(path)
+        if not any(
+            os.path.commonpath([real, os.path.realpath(r)]) == os.path.realpath(r)
+            for r in self.read_roots
+        ):
             raise PermissionError(f"path '{path}' is outside declared read_roots")

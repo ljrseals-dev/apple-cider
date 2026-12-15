@@ -22,6 +22,7 @@ dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
 apple-cider = "entrypoints.cli:main"
+apple-cider-run = "entrypoints.run_model:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
