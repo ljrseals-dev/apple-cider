@@ -12,7 +12,6 @@ import os
 import socket
 import subprocess
 import tomllib
-import uuid
 from pathlib import Path
 from typing import Any
 
