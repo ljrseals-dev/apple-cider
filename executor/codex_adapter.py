@@ -83,7 +83,7 @@ class CodexAdapter:
             "--config", f'model_providers.apple_cider.base_url="{self.provider.base_url}"',
             "--config", f'model_providers.apple_cider.env_key="{self.provider.api_key_env}"',
             "--config", 'model_providers.apple_cider.wire_api="responses"',
-            prompt,
+            "-",
         ]
         try:
             with tempfile.TemporaryDirectory(prefix="apple-cider-codex-home-") as codex_home:
