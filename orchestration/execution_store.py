@@ -122,6 +122,20 @@ class PersistentExecutionStore:
     def close(self) -> None:
         self.conn.close()
 
+    def renew_lease(self, wo_id: str, worker: str, *, lease_seconds: int,
+                    now: float | None = None) -> bool:
+        """Extend only the live lease owned by this worker."""
+        if not worker or lease_seconds < 10 or lease_seconds > 86400:
+            raise ValueError("invalid worker or lease duration")
+        now = time.time() if now is None else now
+        cursor = self.conn.execute(
+            """UPDATE tasks SET lease_until=?,updated_at=?
+               WHERE wo_id=? AND state='in_progress' AND lease_owner=?""",
+            (now + lease_seconds, now, wo_id, worker),
+        )
+        return cursor.rowcount == 1
+
+
     def enqueue(self, *, wo_id: str, stage: str, specialist: str, objective: str,
                 contract: dict[str, Any], depends_on: list[str], max_attempts: int = 3) -> bool:
         if max_attempts < 1 or max_attempts > 10:
