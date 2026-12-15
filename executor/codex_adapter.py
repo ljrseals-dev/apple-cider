@@ -33,13 +33,13 @@ class CodexAdapter:
     def build_config_toml(self, path: str) -> None:
         # The secret value is never written; Codex reads it from env_key.
         content = (
-            f'model = "{self.provider.model}"\\n'
-            'model_provider = "apple_cider"\\n\\n'
-            '[model_providers.apple_cider]\\n'
-            'name = "Apple Cider Responses provider"\\n'
-            f'base_url = "{self.provider.base_url}"\\n'
-            f'env_key = "{self.provider.api_key_env}"\\n'
-            'wire_api = "responses"\\n'
+            f'model = "{self.provider.model}"\n'
+            'model_provider = "apple_cider"\n\n'
+            '[model_providers.apple_cider]\n'
+            'name = "Apple Cider Responses provider"\n'
+            f'base_url = "{self.provider.base_url}"\n'
+            f'env_key = "{self.provider.api_key_env}"\n'
+            'wire_api = "responses"\n'
         )
         with open(path, "w", encoding="utf-8") as stream:
             stream.write(content)
