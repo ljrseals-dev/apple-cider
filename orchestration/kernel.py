@@ -6,6 +6,7 @@ from typing import Any, Optional
 
 from .conductor import Conductor
 from .scope import Scope
+from .persistence import WorkOrderStore
 from .work_order import WOState
 from evidence.store import EvidenceStore
 from trace.expert_trace import ExpertTrace
@@ -20,13 +21,31 @@ class AppleCiderKernel:
         trace: ExpertTrace,
         adapter: CodexAdapter,
         workspace: str = ".",
+        state_store: WorkOrderStore | None = None,
     ):
         self.scope = scope
         self.evidence = evidence
         self.trace = trace
         self.adapter = adapter
         self.workspace = workspace
-        self.conductor = Conductor(evidence, scope)
+        self.conductor = Conductor(evidence, scope, state_store=state_store)
+
+    def plan_software_build(self, task_id: str, goal: str) -> dict[str, Any]:
+        """Stage the next eligible build work orders; does not execute specialists."""
+        work_orders = self.conductor.plan_software_build(task_id, goal)
+        return {
+            "task_id": task_id,
+            "staged_work_orders": [
+                {
+                    "wo_id": wo.wo_id,
+                    "specialist": wo.specialist,
+                    "stage": wo.research_stage,
+                    "depends_on": list(wo.depends_on),
+                    "state": wo.state.value,
+                }
+                for wo in work_orders
+            ],
+        }
 
     def run(
         self,
@@ -48,6 +67,7 @@ class AppleCiderKernel:
                     {"from": "created", "to": "dispatched"},
                 )
                 wo.transition(WOState.IN_PROGRESS, actor_role=wo.specialist)
+                self.conductor.persist(wo)
                 self.trace.record(
                     "transition",
                     wo.wo_id,
@@ -65,6 +85,7 @@ class AppleCiderKernel:
                     dry_run=dry_run,
                 )
                 wo.transition(WOState.DELIVERED, actor_role=wo.specialist)
+                self.conductor.persist(wo)
                 self.trace.record(
                     "delivery",
                     wo.wo_id,
@@ -73,6 +94,7 @@ class AppleCiderKernel:
                 )
                 if delivery.get("accepted"):
                     wo.transition(WOState.ACCEPTED, actor_role="conductor")
+                    self.conductor.persist(wo)
                 else:
                     wo.transition(WOState.REJECTED, actor_role="conductor")
                     wo.transition(
@@ -80,6 +102,7 @@ class AppleCiderKernel:
                         actor_role="conductor",
                         reason=delivery.get("rejection_reason", "delivery rejected"),
                     )
+                    self.conductor.persist(wo)
 
         return {
             "task_id": task_id,
