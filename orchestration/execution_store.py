@@ -59,7 +59,7 @@ class PersistentExecutionStore:
         );
         CREATE TABLE IF NOT EXISTS evidence (
             evidence_id TEXT PRIMARY KEY,
-            sha256 TEXT NOT NULL UNIQUE,
+            sha256 TEXT NOT NULL,
             wo_id TEXT NOT NULL REFERENCES tasks(wo_id),
             attempt INTEGER NOT NULL,
             kind TEXT NOT NULL,
@@ -162,7 +162,8 @@ class PersistentExecutionStore:
     def add_evidence(self, wo_id: str, attempt: int, kind: str, payload: bytes,
                      media_type: str = "application/json") -> dict[str, str]:
         sha = hashlib.sha256(payload).hexdigest()
-        evidence_id = f"ev-{sha[:24]}"
+        scope_tag = hashlib.sha256(f"{wo_id}:{attempt}:{kind}".encode("utf-8")).hexdigest()[:8]
+        evidence_id = f"ev-{sha[:16]}-{scope_tag}"
         self.conn.execute("INSERT OR IGNORE INTO evidence VALUES (?,?,?,?,?,?,?,?)",
                           (evidence_id, sha, wo_id, attempt, kind, media_type, sqlite3.Binary(payload), time.time()))
         return {"evidence_id": evidence_id, "sha256": sha}
@@ -220,6 +221,20 @@ class PersistentExecutionStore:
         except Exception:
             self.conn.execute("ROLLBACK")
             raise
+
+    def accepted_tasks(self) -> list[dict[str, Any]]:
+        rows = self.conn.execute("SELECT wo_id FROM tasks WHERE state='accepted' ORDER BY created_at").fetchall()
+        return [self.get_task(row[0]) for row in rows]
+
+    def reviews_for_attempt(self, wo_id: str, attempt: int) -> dict[str, str]:
+        rows = self.conn.execute("SELECT role,verdict FROM reviews WHERE wo_id=? AND attempt=?", (wo_id, attempt)).fetchall()
+        return {row[0]: row[1] for row in rows}
+
+    def evidence_payload(self, evidence_id: str) -> bytes:
+        row = self.conn.execute("SELECT payload FROM evidence WHERE evidence_id=?", (evidence_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"unknown evidence id: {evidence_id}")
+        return bytes(row[0])
 
     def get_task(self, wo_id: str) -> dict[str, Any] | None:
         row = self.conn.execute("SELECT * FROM tasks WHERE wo_id=?", (wo_id,)).fetchone()
