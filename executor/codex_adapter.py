@@ -20,8 +20,10 @@ class ResponsesProvider:
     def __post_init__(self) -> None:
         if self.protocol != "responses":
             raise ValueError("protocol must be 'responses'")
+        if not self.base_url and not self.model:
+            return
         if not self.base_url or not self.model:
-            raise ValueError("a real provider base_url and model are required")
+            raise ValueError("provider base_url and model must be supplied together")
         parsed = urlparse(self.base_url)
         local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
         if parsed.scheme != "https" and not local_http:
@@ -45,6 +47,8 @@ class CodexAdapter:
         self.timeout = timeout
 
     def build_config_toml(self, path: str) -> None:
+        if not self.provider.base_url or not self.provider.model:
+            raise ValueError("provider base_url and model are required to build Codex config")
         # The secret value is never written; Codex reads it from env_key.
         content = (
             f'model = "{self.provider.model}"\n'
@@ -63,6 +67,8 @@ class CodexAdapter:
         if dry_run:
             return {"specialist": specialist, "wo_id": work_order.get("wo_id"),
                     "accepted": False, "evidence_refs": [], "note": "dry_run — no external session executed"}
+        if not self.provider.base_url or not self.provider.model:
+            return {"specialist": specialist, "error": "execution requires an explicit provider base_url and model"}
 
         api_key = os.environ.get(self.provider.api_key_env, "")
         if not api_key:
