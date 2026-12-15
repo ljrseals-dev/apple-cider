@@ -2,7 +2,7 @@
 
 import pytest
 
-from orchestration.work_order import WorkOrder, WOState, REVIEW_ROLES
+from orchestration.work_order import WorkOrder, WOState
 
 
 def test_create_and_dispatch():
