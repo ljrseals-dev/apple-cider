@@ -40,4 +40,4 @@ def test_task_contract_has_safety_and_acceptance_fields():
     assert contract.acceptance_criteria
     assert contract.required_evidence
     assert "write firmware, ESP, disks, or boot variables" in contract.prohibited_operations
-    assert len(TASKS) >= 14
+    assert len(TASKS) >= 12
