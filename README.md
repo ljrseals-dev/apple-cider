@@ -52,3 +52,7 @@ apple-cider/
 ## Status
 
 v0.1.0 — orchestration kernel + unit tests. Specialist “work” is supplied by external sessions via the Responses adapter and is outside this package.
+
+## Persistent NORTHSTAR execution
+
+A durable, dependency-gated runner is available as `apple-cider-northstar`. Planning is the default; external Codex sessions require explicit `--execute`, per-specialist allow-lists, a configured Responses provider, and an isolated clean feature-branch checkout. SQLite stores work-order state, leases, append-only evidence, and dual review verdicts. See [docs/NORTHSTAR-PERSISTENT-EXECUTION.md](docs/NORTHSTAR-PERSISTENT-EXECUTION.md) for setup and safety boundaries.

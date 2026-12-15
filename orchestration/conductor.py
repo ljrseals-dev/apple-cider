@@ -5,12 +5,11 @@ Never performs research work. Never receives full specialist reasoning traces.
 
 from __future__ import annotations
 
-from typing import Optional
-
-from .work_order import WorkOrder, WOState
-from .registry import get_specialist, SPECIALISTS, list_by_class
-from .scope import Scope
 from evidence.store import EvidenceStore
+
+from .registry import get_specialist, list_by_class
+from .scope import Scope
+from .work_order import WorkOrder, WOState
 
 
 class Conductor:
@@ -112,6 +111,24 @@ class Conductor:
         reason: str,
     ) -> WorkOrder:
         get_specialist(specialist)  # raises if unknown
+        wo = WorkOrder.create(
+            specialist=specialist,
+            research_stage=stage,
+            depends_on=depends_on,
+            issue_reason=reason,
+        )
+        self.work_orders[wo.wo_id] = wo
+        return wo
+
+    def issue_typed_work_order(
+        self,
+        specialist: str,
+        stage: str,
+        depends_on: list[str],
+        reason: str,
+    ) -> WorkOrder:
+        """Issue one deterministic typed work order for an external persistent scheduler."""
+        get_specialist(specialist)
         wo = WorkOrder.create(
             specialist=specialist,
             research_stage=stage,

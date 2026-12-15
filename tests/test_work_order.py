@@ -2,7 +2,7 @@
 
 import pytest
 
-from orchestration.work_order import WorkOrder, WOState, REVIEW_ROLES
+from orchestration.work_order import WorkOrder, WOState
 
 
 def test_create_and_dispatch():
@@ -52,3 +52,13 @@ def test_rework_increments():
     wo.transition(WOState.REWORK_REQUIRED, "extractor", reason="incomplete")
     assert wo.rework_count == 1
     assert wo.rejection_reason == "incomplete"
+
+
+def test_blocked_is_terminal():
+    wo = WorkOrder.create("northstar_c_systems", "northstar:c-core")
+    wo.transition(WOState.DISPATCHED, "conductor")
+    wo.transition(WOState.IN_PROGRESS, "northstar_c_systems")
+    wo.transition(WOState.BLOCKED, "conductor", reason="retry limit")
+    assert wo.state == WOState.BLOCKED
+    with pytest.raises(ValueError, match="illegal transition"):
+        wo.transition(WOState.DISPATCHED, "conductor")

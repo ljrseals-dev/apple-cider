@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -124,6 +123,20 @@ SPECIALISTS: dict[str, SpecialistSpec] = {
         research_stage="report:compliance",
         capabilities=("compliance_check",),
     ),
+    # NORTHSTAR engineering specialists (capability declarations only)
+    "northstar_repository_architect": SpecialistSpec("northstar_repository_architect", "engineering", "northstar:baseline", ("read_repository", "map_dependencies")),
+    "northstar_c_systems": SpecialistSpec("northstar_c_systems", "engineering", "northstar:c-core", ("edit_c", "add_host_tests")),
+    "northstar_efi_uefi": SpecialistSpec("northstar_efi_uefi", "engineering", "northstar:efi", ("edit_efi_adapter", "cross_compile")),
+    "northstar_darwin": SpecialistSpec("northstar_darwin", "engineering", "northstar:darwin", ("review_darwin_interfaces", "add_platform_tests")),
+    "northstar_arm64": SpecialistSpec("northstar_arm64", "engineering", "northstar:arm64", ("cross_compile_arm64", "validate_abi")),
+    "northstar_x86_64": SpecialistSpec("northstar_x86_64", "engineering", "northstar:x86_64", ("cross_compile_x86_64", "validate_abi")),
+    "northstar_storage": SpecialistSpec("northstar_storage", "engineering", "northstar:storage", ("edit_storage", "fault_injection")),
+    "northstar_transaction": SpecialistSpec("northstar_transaction", "engineering", "northstar:transaction", ("edit_transaction", "recovery_tests")),
+    "northstar_test_automation": SpecialistSpec("northstar_test_automation", "engineering", "northstar:tests", ("add_tests", "run_tests")),
+    "northstar_security": SpecialistSpec("northstar_security", "engineering", "northstar:security", ("threat_model", "trust_validation")),
+    "northstar_build_ci": SpecialistSpec("northstar_build_ci", "engineering", "northstar:ci", ("edit_ci", "build_matrix")),
+    "northstar_documentation": SpecialistSpec("northstar_documentation", "engineering", "northstar:docs", ("edit_documentation", "provenance")),
+
 }
 
 

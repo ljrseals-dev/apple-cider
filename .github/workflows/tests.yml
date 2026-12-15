@@ -1,0 +1,40 @@
+name: Python tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install package and development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Lint changed orchestration and runner files
+        run: >-
+          ruff check
+          entrypoints/cli.py entrypoints/northstar_cli.py
+          evidence/store.py executor/codex_adapter.py
+          orchestration/conductor.py orchestration/execution_store.py
+          orchestration/northstar.py orchestration/northstar_runner.py
+          orchestration/registry.py orchestration/scope.py orchestration/work_order.py
+          review/falsifier.py
+          tests/test_codex_adapter.py tests/test_execution_store.py
+          tests/test_northstar_planner.py tests/test_northstar_resume.py
+          tests/test_northstar_reviews.py tests/test_northstar_runner.py
+          tests/test_work_order.py
