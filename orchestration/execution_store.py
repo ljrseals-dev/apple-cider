@@ -13,6 +13,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from orchestration.work_order import WorkOrder, WOState
+
 
 REVIEW_ROLES = {"review_falsifier", "review_attack_validator"}
 
@@ -151,26 +153,39 @@ class PersistentExecutionStore:
         now = time.time() if now is None else now
         self.conn.execute("BEGIN IMMEDIATE")
         try:
-            rows = self.conn.execute("SELECT wo_id,attempts,max_attempts FROM tasks WHERE state='in_progress' AND lease_until < ?", (now,)).fetchall()
+            rows = self.conn.execute(
+                "SELECT wo_id,specialist,stage,attempts,max_attempts FROM tasks WHERE state='in_progress' AND lease_until < ?",
+                (now,),
+            ).fetchall()
             for row in rows:
-                state = "blocked" if row[1] >= row[2] else "rework_required"
-                self.conn.execute("UPDATE tasks SET state=?,lease_owner=NULL,lease_until=NULL,last_error=?,updated_at=? WHERE wo_id=?",
-                                  (state, "execution lease expired; recovered after restart", now, row[0]))
-                self._event(row[0], "recovery", "lease_expired", {"next_state": state, "attempts": row[1]})
+                wo = WorkOrder(row[0], row[1], row[2], state=WOState.IN_PROGRESS)
+                target = WOState.BLOCKED if row[3] >= row[4] else WOState.REWORK_REQUIRED
+                wo.transition(target, actor_role="conductor", reason="execution lease expired")
+                self.conn.execute(
+                    "UPDATE tasks SET state=?,lease_owner=NULL,lease_until=NULL,last_error=?,updated_at=? WHERE wo_id=?",
+                    (wo.state.value, "execution lease expired; recovered after restart", now, row[0]),
+                )
+                self._event(row[0], "recovery", "transition", {
+                    "from": WOState.IN_PROGRESS.value, "to": wo.state.value,
+                    "attempts": row[3], "reason": "execution lease expired",
+                })
             self.conn.execute("COMMIT")
             return len(rows)
         except Exception:
             self.conn.execute("ROLLBACK")
             raise
 
-    def claim_next(self, worker: str, *, lease_seconds: int = 900, allowed_specialists: set[str] | None = None) -> dict[str, Any] | None:
+    def claim_next(self, worker: str, *, lease_seconds: int = 900,
+                   allowed_specialists: set[str] | None = None) -> dict[str, Any] | None:
         if not worker or lease_seconds < 10 or lease_seconds > 86400:
             raise ValueError("invalid worker or lease duration")
         self.recover_expired()
         now = time.time()
         self.conn.execute("BEGIN IMMEDIATE")
         try:
-            rows = self.conn.execute("SELECT * FROM tasks WHERE state IN ('created','rework_required') AND attempts < max_attempts ORDER BY created_at,stage").fetchall()
+            rows = self.conn.execute(
+                "SELECT * FROM tasks WHERE state IN ('created','rework_required') AND attempts < max_attempts ORDER BY created_at,stage"
+            ).fetchall()
             chosen = None
             for row in rows:
                 if allowed_specialists is not None and row["specialist"] not in allowed_specialists:
@@ -180,17 +195,33 @@ class PersistentExecutionStore:
                     chosen = row
                     break
                 marks = ",".join("?" for _ in deps)
-                states = self.conn.execute(f"SELECT stage,state FROM tasks WHERE stage IN ({marks})", deps).fetchall()
+                states = self.conn.execute(
+                    f"SELECT stage,state FROM tasks WHERE stage IN ({marks})", deps
+                ).fetchall()
                 if len(states) == len(deps) and all(x["state"] == "verified" for x in states):
                     chosen = row
                     break
             if chosen is None:
                 self.conn.execute("COMMIT")
                 return None
+            wo = WorkOrder(
+                chosen["wo_id"], chosen["specialist"], chosen["stage"],
+                state=WOState(chosen["state"]),
+            )
+            wo.transition(WOState.DISPATCHED, actor_role="conductor")
+            self._event(chosen["wo_id"], "conductor", "transition", {
+                "from": chosen["state"], "to": WOState.DISPATCHED.value,
+            })
+            wo.transition(WOState.IN_PROGRESS, actor_role=chosen["specialist"])
             attempt = chosen["attempts"] + 1
-            self.conn.execute("UPDATE tasks SET state='in_progress',attempts=?,lease_owner=?,lease_until=?,updated_at=? WHERE wo_id=?",
-                              (attempt, worker, now + lease_seconds, now, chosen["wo_id"]))
-            self._event(chosen["wo_id"], worker, "claimed", {"attempt": attempt, "lease_until": now + lease_seconds})
+            self.conn.execute(
+                "UPDATE tasks SET state=?,attempts=?,lease_owner=?,lease_until=?,updated_at=? WHERE wo_id=?",
+                (wo.state.value, attempt, worker, now + lease_seconds, now, chosen["wo_id"]),
+            )
+            self._event(chosen["wo_id"], worker, "transition", {
+                "from": WOState.DISPATCHED.value, "to": WOState.IN_PROGRESS.value,
+                "attempt": attempt, "lease_until": now + lease_seconds,
+            })
             self.conn.execute("COMMIT")
             return self.get_task(chosen["wo_id"])
         except Exception:
@@ -210,21 +241,39 @@ class PersistentExecutionStore:
                         error: str | None = None) -> dict[str, str]:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
-            row = self.conn.execute("SELECT state,attempts,max_attempts,lease_owner FROM tasks WHERE wo_id=?", (wo_id,)).fetchone()
+            row = self.conn.execute(
+                "SELECT state,attempts,max_attempts,lease_owner,specialist,stage FROM tasks WHERE wo_id=?",
+                (wo_id,),
+            ).fetchone()
             if row is None or row[0] != "in_progress" or row[3] != worker:
                 raise PermissionError("delivery does not own an active task lease")
+            wo = WorkOrder(wo_id, row[4], row[5], state=WOState(row[0]))
+            wo.transition(WOState.DELIVERED, actor_role=worker)
+            self._event(wo_id, worker, "transition", {
+                "from": WOState.IN_PROGRESS.value, "to": WOState.DELIVERED.value,
+            })
             ev = self.add_evidence(wo_id, row[1], "specialist_delivery", payload)
-            refs = self.conn.execute("SELECT evidence_refs_json FROM tasks WHERE wo_id=?", (wo_id,)).fetchone()[0]
+            refs = self.conn.execute(
+                "SELECT evidence_refs_json FROM tasks WHERE wo_id=?", (wo_id,)
+            ).fetchone()[0]
             evidence_refs = json.loads(refs) + [ev["evidence_id"]]
             if accepted:
-                state, last_error = "accepted", None
-            elif row[1] >= row[2]:
-                state, last_error = "blocked", error or "specialist rejected delivery; retry limit reached"
+                wo.transition(WOState.ACCEPTED, actor_role="conductor")
+                last_error = None
             else:
-                state, last_error = "rework_required", error or "specialist rejected delivery"
-            self.conn.execute("UPDATE tasks SET state=?,lease_owner=NULL,lease_until=NULL,evidence_refs_json=?,last_error=?,updated_at=? WHERE wo_id=?",
-                              (state, json.dumps(evidence_refs), last_error, time.time(), wo_id))
-            self._event(wo_id, worker, "delivery", {"state": state, "evidence": ev, "error": last_error})
+                wo.transition(WOState.REJECTED, actor_role="conductor")
+                target = WOState.BLOCKED if row[1] >= row[2] else WOState.REWORK_REQUIRED
+                wo.transition(target, actor_role="conductor", reason=error or "delivery rejected")
+                last_error = error or "specialist rejected delivery"
+            self.conn.execute(
+                "UPDATE tasks SET state=?,lease_owner=NULL,lease_until=NULL,evidence_refs_json=?,last_error=?,updated_at=? WHERE wo_id=?",
+                (wo.state.value, json.dumps(evidence_refs), last_error, time.time(), wo_id),
+            )
+            self._event(wo_id, "conductor", "transition", {
+                "from": WOState.DELIVERED.value,
+                "to": WOState.ACCEPTED.value if accepted else wo.state.value,
+                "evidence": ev, "error": last_error,
+            })
             self.conn.execute("COMMIT")
             return ev
         except Exception:
