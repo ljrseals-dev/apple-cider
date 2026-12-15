@@ -96,6 +96,79 @@ SPECIALISTS: dict[str, SpecialistSpec] = {
         research_stage="poc:author",
         capabilities=("author_reproducer", "capture_poc_output"),
     ),
+    # Game development — capability declarations only.
+    "principal_game_architect": SpecialistSpec(
+        name="principal_game_architect",
+        specialist_class="game_architecture",
+        research_stage="game:architecture",
+        capabilities=("system_architecture", "interface_contracts", "dependency_graph"),
+    ),
+    "cpp_engine_specialist": SpecialistSpec(
+        name="cpp_engine_specialist",
+        specialist_class="game_engine",
+        research_stage="game:engine",
+        capabilities=("cpp20", "memory_safety", "deterministic_simulation"),
+    ),
+    "world_systems_specialist": SpecialistSpec(
+        name="world_systems_specialist",
+        specialist_class="game_world",
+        research_stage="game:world",
+        capabilities=("world_state", "environment_simulation", "exploration"),
+    ),
+    "gameplay_specialist": SpecialistSpec(
+        name="gameplay_specialist",
+        specialist_class="gameplay",
+        research_stage="game:gameplay",
+        capabilities=("movement", "combat", "interaction", "progression"),
+    ),
+    "narrative_systems_specialist": SpecialistSpec(
+        name="narrative_systems_specialist",
+        specialist_class="game_narrative",
+        research_stage="game:narrative",
+        capabilities=("codex", "dialogue", "narrative_state", "lore_integrity"),
+    ),
+    "rendering_visual_specialist": SpecialistSpec(
+        name="rendering_visual_specialist",
+        specialist_class="game_visual",
+        research_stage="game:rendering",
+        capabilities=("scene_graph", "rendering_interfaces", "visual_pipeline"),
+    ),
+    "audio_specialist": SpecialistSpec(
+        name="audio_specialist",
+        specialist_class="game_audio",
+        research_stage="game:audio",
+        capabilities=("spatial_audio", "event_audio", "music_integration"),
+    ),
+    "ai_simulation_specialist": SpecialistSpec(
+        name="ai_simulation_specialist",
+        specialist_class="game_ai",
+        research_stage="game:ai",
+        capabilities=("npc_behavior", "navigation", "deterministic_ai"),
+    ),
+    "build_platform_specialist": SpecialistSpec(
+        name="build_platform_specialist",
+        specialist_class="game_build",
+        research_stage="game:build",
+        capabilities=("cmake", "compiler_compatibility", "packaging"),
+    ),
+    "security_reliability_specialist": SpecialistSpec(
+        name="security_reliability_specialist",
+        specialist_class="game_security",
+        research_stage="game:security",
+        capabilities=("dependency_provenance", "input_validation", "failure_handling"),
+    ),
+    "qa_adversarial_reviewer": SpecialistSpec(
+        name="qa_adversarial_reviewer",
+        specialist_class="game_review",
+        research_stage="game:qa",
+        capabilities=("regression_review", "reproducibility", "interface_verification"),
+    ),
+    "character_rigging_specialist": SpecialistSpec(
+        name="character_rigging_specialist",
+        specialist_class="game_character",
+        research_stage="game:character:rigging",
+        capabilities=("skeleton_hierarchy", "bind_pose", "joint_metadata", "pose_validation"),
+    ),
     # Review
     "review_falsifier": SpecialistSpec(
         name="review_falsifier",
