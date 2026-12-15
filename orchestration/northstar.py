@@ -5,7 +5,6 @@ Planning only: this module never executes commands or writes to the target repos
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable
 
 from orchestration.registry import get_specialist
 from orchestration.work_order import WorkOrder, WOState
