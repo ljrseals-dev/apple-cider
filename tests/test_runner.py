@@ -53,3 +53,21 @@ def test_load_work_order_rejects_non_object_json(tmp_path):
 
     with pytest.raises(ValueError, match="JSON object"):
         load_work_order(path)
+
+
+from executor.runner import _is_allowed, _repository_slug
+
+
+def test_repository_slug_normalizes_https_and_ssh_remotes():
+    https = "https://github.com/ljrseals-dev/The-City-of-the-Eye.git"
+    ssh = "git@github.com:ljrseals-dev/The-City-of-the-Eye.git"
+
+    assert _repository_slug(https) == _repository_slug(ssh)
+
+
+def test_allowed_path_checks_directory_and_glob():
+    allowed = ["game/character/", "tests/*.cpp"]
+
+    assert _is_allowed("game/character/CharacterRig.hpp", allowed)
+    assert _is_allowed("tests/character_rig_test.cpp", allowed)
+    assert not _is_allowed("src/unrelated.cpp", allowed)
