@@ -6,7 +6,6 @@ import hashlib
 import sqlite3
 import time
 from dataclasses import dataclass
-from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -37,6 +36,12 @@ class EvidenceStore:
             )
             """
         )
+        self.conn.executescript(f"""
+        CREATE TRIGGER IF NOT EXISTS {self.table_name}_no_update BEFORE UPDATE ON {self.table_name}
+          BEGIN SELECT RAISE(ABORT, 'evidence index is append-only'); END;
+        CREATE TRIGGER IF NOT EXISTS {self.table_name}_no_delete BEFORE DELETE ON {self.table_name}
+          BEGIN SELECT RAISE(ABORT, 'evidence index is append-only'); END;
+        """)
         self.conn.commit()
 
     def ingest(
@@ -65,7 +70,7 @@ class EvidenceStore:
 
     def exists(self, evidence_id: str) -> bool:
         row = self.conn.execute(
-            "SELECT 1 FROM evidence WHERE evidence_id = ?", (evidence_id,)
+            f"SELECT 1 FROM {self.table_name} WHERE evidence_id = ?", (evidence_id,)
         ).fetchone()
         return row is not None
 
