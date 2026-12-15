@@ -27,6 +27,10 @@ class ResponsesProvider:
             raise ValueError("provider URL must use HTTPS (HTTP is allowed only for loopback)")
         if not parsed.netloc or parsed.query or parsed.fragment or any(ch in self.base_url for ch in ('"', "'", "\n", "\r", "\\")):
             raise ValueError("provider base_url must be a clean API root URL")
+        if parsed.hostname in {"example.com", "api.example.com"}:
+            raise ValueError("placeholder provider endpoints are forbidden")
+        if self.model.strip().lower() in {"placeholder", "your-model", "model-name"}:
+            raise ValueError("placeholder model identifiers are forbidden")
         if any(ch in self.model for ch in ("\n", "\r", '"')):
             raise ValueError("model identifier contains invalid characters")
         if self.api_key_env != "APPLE_CIDER_MODEL_API_KEY":
