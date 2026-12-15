@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from orchestration.northstar_runner import NorthstarExecutionEngine
 from orchestration.scope import Scope
 
