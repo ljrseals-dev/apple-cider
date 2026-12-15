@@ -42,7 +42,7 @@ class NorthstarExecutionEngine:
     def close(self) -> None:
         self.store.close()
 
-    def sync_ready_tasks(self) -> int:
+    def sync_ready_tasks(self, *, require_authorization: bool = True) -> int:
         """Persist dependency-ready task contracts; never creates dependent work early."""
         created = 0
         for spec in TASKS:
@@ -52,7 +52,7 @@ class NorthstarExecutionEngine:
             if any(dep is None or dep["state"] != "verified" for dep in dependencies):
                 continue
             get_specialist(spec.specialist)
-            if spec.specialist not in self.scope.allowed_specialists:
+            if require_authorization and spec.specialist not in self.scope.allowed_specialists:
                 continue
             wo_id = f"wo-{uuid.uuid4().hex[:12]}"
             contract = self._contract(spec)
@@ -72,6 +72,7 @@ class NorthstarExecutionEngine:
             raise ValueError("max_tasks must be between 1 and 100")
         worker = worker or f"{socket.gethostname()}:{os.getpid()}"
         completed = []
+        resumed_reviews = self._resume_pending_reviews()
         self.store.recover_expired()
         for _ in range(max_tasks):
             self.sync_ready_tasks()
@@ -83,6 +84,7 @@ class NorthstarExecutionEngine:
             "workspace": self.workspace,
             "worker": worker,
             "processed": len(completed),
+            "resumed_reviews": resumed_reviews,
             "results": completed,
             "tasks": self.status(),
         }
@@ -138,8 +140,16 @@ class NorthstarExecutionEngine:
                     "state": self.store.get_task(task["wo_id"])["state"],
                     "delivery_evidence": ev, "reason": delivery.get("error") or delivery.get("rejection_reason", "delivery not accepted")}
 
+        review_results = self._run_reviews(task, spec, delivery, ev, REVIEWERS)
+        return {"wo_id": task["wo_id"], "stage": spec.stage,
+                "state": self.store.get_task(task["wo_id"])["state"],
+                "delivery_evidence": ev, "reviews": review_results}
+
+    def _run_reviews(self, task: dict[str, Any], spec: NorthstarTaskSpec,
+                     delivery: dict[str, Any], delivery_evidence: dict[str, str],
+                     roles: tuple[str, ...] | list[str]) -> dict[str, Any]:
         review_results = {}
-        for role in REVIEWERS:
+        for role in roles:
             self.scope.assert_specialist_allowed(role)
             review_envelope = {
                 "wo_id": task["wo_id"],
@@ -149,7 +159,7 @@ class NorthstarExecutionEngine:
                 "acceptance_criteria": list(spec.acceptance_criteria),
                 "required_evidence": list(spec.required_evidence),
                 "delivery": delivery,
-                "delivery_evidence": ev,
+                "delivery_evidence": delivery_evidence,
                 "repository_scope": self.workspace,
                 "instructions": (
                     "Inspect the changed repository state and independently test claims where feasible. "
@@ -161,9 +171,29 @@ class NorthstarExecutionEngine:
             verdict = "PASS" if review.get("verdict") == "PASS" and not review.get("error") else "FAIL"
             result = self.store.record_review(task["wo_id"], role, verdict, self._json_bytes(review))
             review_results[role] = {"verdict": verdict, **result}
-        return {"wo_id": task["wo_id"], "stage": spec.stage,
-                "state": self.store.get_task(task["wo_id"])["state"],
-                "delivery_evidence": ev, "reviews": review_results}
+        return review_results
+
+    def _resume_pending_reviews(self) -> list[dict[str, Any]]:
+        resumed = []
+        for task in self.store.accepted_tasks():
+            spec = self.specs[task["stage"]]
+            completed = self.store.reviews_for_attempt(task["wo_id"], task["attempts"])
+            missing = [role for role in REVIEWERS if role not in completed]
+            if not missing:
+                continue
+            delivery_record = next(
+                (item for item in reversed(self.store.evidence_manifest(task["wo_id"]))
+                 if item["kind"] == "specialist_delivery" and item["attempt"] == task["attempts"]),
+                None,
+            )
+            if delivery_record is None:
+                continue
+            delivery = json.loads(self.store.evidence_payload(delivery_record["evidence_id"]).decode("utf-8"))
+            evidence_ref = {"evidence_id": delivery_record["evidence_id"], "sha256": delivery_record["sha256"]}
+            reviews = self._run_reviews(task, spec, delivery, evidence_ref, missing)
+            resumed.append({"wo_id": task["wo_id"], "stage": task["stage"],
+                            "state": self.store.get_task(task["wo_id"])["state"], "reviews": reviews})
+        return resumed
 
     def _dispatch(self, specialist: str, envelope: dict[str, Any]) -> dict[str, Any]:
         self.scope.assert_specialist_allowed(specialist)
