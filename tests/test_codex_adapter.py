@@ -22,6 +22,8 @@ def test_codex_adapter_uses_workspace_sandbox_and_responses_provider(monkeypatch
     assert "--sandbox" in cmd and cmd[cmd.index("--sandbox") + 1] == "workspace-write"
     assert "--ask-for-approval" in cmd and cmd[cmd.index("--ask-for-approval") + 1] == "never"
     assert "--cd" in cmd and cmd[cmd.index("--cd") + 1] == str(tmp_path)
+    assert cmd[-1] == "-"
+    assert "northstar_repository_architect" in captured["kwargs"]["input"]
     assert "test-secret-not-an-argument" not in cmd
     child_env = captured["kwargs"]["env"]
     assert child_env["APPLE_CIDER_MODEL_API_KEY"] == "test-secret-not-an-argument"
