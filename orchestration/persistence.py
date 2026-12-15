@@ -11,7 +11,6 @@ import json
 import sqlite3
 import time
 from pathlib import Path
-from typing import Iterable
 
 from .work_order import WorkOrder
 
