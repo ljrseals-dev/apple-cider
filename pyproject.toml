@@ -21,7 +21,8 @@ pinecone = ["pinecone>=5.0"]
 dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
-apple-cider = "entrypoints.cli:main"\napple-cider-build = "entrypoints.build_runner:main"
+apple-cider = "entrypoints.cli:main"
+apple-cider-build = "entrypoints.build_runner:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
