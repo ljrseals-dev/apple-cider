@@ -40,3 +40,10 @@ def test_build_config_toml_is_multiline_and_secret_free(tmp_path):
     assert "\\n" not in content
     assert 'model_provider = "apple_cider"' in content
     assert 'env_key = "APPLE_CIDER_MODEL_API_KEY"' in content
+
+
+def test_provider_rejects_placeholder_configuration():
+    import pytest
+
+    with pytest.raises(ValueError, match="placeholder"):
+        ResponsesProvider(base_url="https://api.example.com/v1", model="placeholder")
