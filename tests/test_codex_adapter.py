@@ -5,6 +5,7 @@ from executor.codex_adapter import CodexAdapter, ResponsesProvider
 
 def test_codex_adapter_uses_workspace_sandbox_and_responses_provider(monkeypatch, tmp_path):
     monkeypatch.setenv("APPLE_CIDER_MODEL_API_KEY", "test-secret-not-an-argument")
+    monkeypatch.setenv("GH_TOKEN", "must-not-reach-specialist")
     captured = {}
 
     def fake_run(cmd, **kwargs):
@@ -22,7 +23,10 @@ def test_codex_adapter_uses_workspace_sandbox_and_responses_provider(monkeypatch
     assert "--ask-for-approval" in cmd and cmd[cmd.index("--ask-for-approval") + 1] == "never"
     assert "--cd" in cmd and cmd[cmd.index("--cd") + 1] == str(tmp_path)
     assert "test-secret-not-an-argument" not in cmd
-    assert captured["kwargs"]["env"]["APPLE_CIDER_MODEL_API_KEY"] == "test-secret-not-an-argument"
+    child_env = captured["kwargs"]["env"]
+    assert child_env["APPLE_CIDER_MODEL_API_KEY"] == "test-secret-not-an-argument"
+    assert "GH_TOKEN" not in child_env
+    assert child_env["CODEX_HOME"]
 
 
 def test_codex_adapter_requires_key_without_leaking_it(monkeypatch, tmp_path):
