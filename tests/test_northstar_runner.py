@@ -22,7 +22,7 @@ def test_engine_persists_and_requires_both_reviewers(tmp_path):
     scope = Scope(read_roots=[str(workspace)], allowed_specialists=allowed)
     adapter = FakeAdapter()
     engine = NorthstarExecutionEngine(workspace=str(workspace), state_db=str(tmp_path / "state.db"),
-                                      adapter=adapter, scope=scope)
+                                      adapter=adapter, scope=scope, require_git=False)
     result = engine.run(max_tasks=1, worker="test-worker")
     assert result["processed"] == 1
     baseline = result["tasks"]["northstar:baseline"]
@@ -43,5 +43,5 @@ def test_runner_rejects_unreviewed_project_mcp_config(tmp_path):
     with pytest.raises(PermissionError, match="MCP servers"):
         NorthstarExecutionEngine(
             workspace=str(workspace), state_db=str(tmp_path / "state.db"),
-            adapter=FakeAdapter(), scope=scope,
+            adapter=FakeAdapter(), scope=scope, require_git=False,
         )
