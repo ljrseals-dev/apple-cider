@@ -40,10 +40,10 @@ The key is read from the environment and is never written to the database or pro
 - Work-order contracts are immutable after insertion.
 - Claims are atomic SQLite transactions with worker identity and a bounded lease.
 - A process restart recovers expired leases. Attempts are capped (1–10, default 3); exhausted tasks become `blocked`.
-- Specialist delivery bytes and each reviewer response are stored as content-addressed evidence with SHA-256 hashes.
+- Specialist delivery bytes, reviewer responses, and expert-trace exports are stored as content-addressed evidence with SHA-256 hashes. The Apple Cider EvidenceStore indexes these artifacts in the same durable database.
 - A task remains `accepted` until both reviewer roles have returned a verdict for the same attempt.
 - A process restart resumes any missing review role from the persisted specialist-delivery evidence.
-- Both PASS verdicts are required for `verified`. Any FAIL causes bounded rework or `blocked` at the attempt limit.
+- The built-in falsification and attack-validator preflights check evidence references, hashes, changed-path scope, and symlink escapes before the separate Codex review sessions run. Both reviewer sessions must PASS for the same attempt before `verified`; any FAIL causes bounded rework or `blocked` at the attempt limit.
 - Dependent stages are not created until their prerequisite stage is `verified`.
 
 ## Codex execution boundary
