@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import subprocess
 import tomllib
 import uuid
 from pathlib import Path
@@ -27,7 +28,7 @@ REVIEWERS = ("review_falsifier", "review_attack_validator")
 class NorthstarExecutionEngine:
     def __init__(self, *, workspace: str, state_db: str,
                  adapter: CodexAdapter, scope: Scope,
-                 max_attempts: int = 3, lease_seconds: int = 1800) -> None:
+                 max_attempts: int = 3, lease_seconds: int = 1800, require_git: bool = True) -> None:
         self.workspace = str(Path(workspace).resolve(strict=True))
         if not Path(self.workspace).is_dir():
             raise ValueError("workspace must be an existing directory")
@@ -37,8 +38,37 @@ class NorthstarExecutionEngine:
         self.adapter = adapter
         self.max_attempts = max_attempts
         self.lease_seconds = lease_seconds
+        self.require_git = require_git
         self.store = PersistentExecutionStore(state_db)
         self.specs = {spec.stage: spec for spec in TASKS}
+
+    def _validate_git_workspace(self) -> None:
+        def git(*args: str) -> str:
+            try:
+                result = subprocess.run(
+                    ["git", "-C", self.workspace, *args],
+                    capture_output=True, text=True, timeout=15, check=True,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise RuntimeError("unable to validate the target Git checkout") from exc
+            return result.stdout.strip()
+
+        root = str(Path(git("rev-parse", "--show-toplevel")).resolve())
+        branch = git("branch", "--show-current")
+        head = git("rev-parse", "HEAD")
+        if root != self.workspace:
+            raise PermissionError("workspace is not the root of the authorized Git repository")
+        if not branch or branch in {"main", "master"}:
+            raise PermissionError("autonomous execution requires a named feature branch; default branches are forbidden")
+        pinned = self.store.get_context()
+        current = {"workspace": root, "branch": branch, "base_head": head}
+        if not pinned:
+            dirty = git("status", "--porcelain", "--untracked-files=all")
+            if dirty:
+                raise PermissionError("initial target checkout must be clean to preserve unrelated user work")
+            self.store.set_context_once(current)
+        elif pinned != current:
+            raise PermissionError("target repository root, branch, or HEAD changed from the pinned execution context")
 
     def _assert_project_mcp_disabled(self) -> None:
         config = Path(self.workspace) / ".codex" / "config.toml"
@@ -85,6 +115,8 @@ class NorthstarExecutionEngine:
         if max_tasks < 1 or max_tasks > 100:
             raise ValueError("max_tasks must be between 1 and 100")
         worker = worker or f"{socket.gethostname()}:{os.getpid()}"
+        if self.require_git:
+            self._validate_git_workspace()
         completed = []
         resumed_reviews = self._resume_pending_reviews()
         self.store.recover_expired()
@@ -214,6 +246,8 @@ class NorthstarExecutionEngine:
         result = self.adapter.dispatch_specialist(
             specialist, envelope, workspace=self.workspace, dry_run=False
         )
+        if self.require_git:
+            self._validate_git_workspace()
         if not isinstance(result, dict):
             return {"error": "specialist response was not a JSON object"}
         return result
